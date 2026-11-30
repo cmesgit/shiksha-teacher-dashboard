@@ -31,6 +31,18 @@
 
 import { useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { HOME_URL } from "../config/urls";
+
+function researchLink(link) {
+  try {
+    const home = new URL(HOME_URL);
+    const url = new URL(link, home);
+    if (!/^\/explore\/research(?:$|[/?])/.test(url.pathname)) return null;
+    const sameSite = url.origin === home.origin ||
+      (home.hostname === "www.shikshacom.com" && url.origin === "https://shikshacom.com");
+    return sameSite ? `${home.origin}${url.pathname}${url.search}${url.hash}` : null;
+  } catch { return null; }
+}
 
 // Kept in sync with the same mapping in
 // shiksha-frontend/src/utils/notificationRouting.js, which applies it when
@@ -93,6 +105,8 @@ export default function useNotificationNavigator() {
   }, [navigate]);
 
   const openLink = useCallback((linkUrl) => {
+    const research = researchLink(linkUrl);
+    if (research) { window.location.assign(research); return true; }
     if (typeof linkUrl !== "string" || !linkUrl.startsWith("/")) return false;
     if (linkUrl.startsWith("//")) return false;   // protocol-relative junk
 

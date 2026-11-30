@@ -8,6 +8,7 @@ import api from "../api/apiClient";
 import TourHeaderButton from "../tour/TourHeaderButton";
 import ChapterTagPicker from "../components/ChapterTagPicker";
 import AssignmentPreviewRail from "../components/AssignmentPreviewRail";
+import { useTeacherClasses } from "../contexts/TeacherClassesContext";
 import { EMPTY_CHAPTER_VALUE, toChapterPayload, fromChapterPayload } from "../utils/chapterTagPicker";
 import "../styles/create-assignment.css";
 
@@ -15,6 +16,8 @@ export default function CreateAssignment() {
   const navigate = useNavigate();
   const { subjectId } = useParams();
   const { state: editData, pathname } = useLocation();
+  const { classes } = useTeacherClasses();
+  const destination = classes.find((item) => String(item.subjectId) === String(subjectId));
 
   const isEditing = Boolean(editData);
 
@@ -56,11 +59,7 @@ export default function CreateAssignment() {
   // Django admin.
   const [maxMarks, setMaxMarks]     = useState(
     editData?.max_marks != null ? String(editData.max_marks) : "100");
-  // Draft gate. The backend has had `is_published` (and the False→True
-  // notification edge) all along with no control anywhere in the UI, so a
-  // teacher staging tomorrow's worksheet notified the whole class the moment
-  // they hit Save. Defaults to published — that is the model default and the
-  // behaviour every existing teacher expects.
+  // Draft gate. The teacher chooses when students see the assignment.
   const [isPublished, setIsPublished] = useState(
     editData?.is_published != null ? Boolean(editData.is_published) : true);
 
@@ -106,7 +105,6 @@ export default function CreateAssignment() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subjectId, isEditing]);
 
   // ── Validation ──────────────────────────────────────────────────────
@@ -204,7 +202,7 @@ export default function CreateAssignment() {
         } else {
           toast.success(
             isPublished
-              ? "Assignment published — the class has been notified."
+              ? "Assignment published — the batch has been notified."
               : "Draft saved. Students won't see it until you publish."
           );
         }
@@ -263,6 +261,7 @@ export default function CreateAssignment() {
                   onChange={(e) => setBatchId(e.target.value)}
                   className={`ca-input ${errors.batch ? "ca-input-error" : ""}`}
                 >
+                  <option value="">Choose a batch</option>
                   {batches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name} ({b.code}){b.year ? ` — ${b.year}` : ""}
@@ -271,8 +270,13 @@ export default function CreateAssignment() {
                 </select>
               )}
               {errors.batch && <span className="ca-error">{errors.batch}</span>}
+              {batchId && <span className="ca-help">Students in this batch will receive the assignment when you publish it.</span>}
             </div>
           )}
+
+          {destination && <p className="ca-destination">
+            {destination.courseTitle}{destination.board ? ` · ${destination.board}` : ""} · {destination.subjectName}
+          </p>}
 
           {/* Chapter tagging — the shared picker (full variant). Optional and
               multiple: zero, several, syllabus and/or custom chapters, or an
@@ -322,6 +326,13 @@ export default function CreateAssignment() {
               className={`ca-input ${errors.dueDate ? "ca-input-error" : ""}`}
             />
             {errors.dueDate && <span className="ca-error">{errors.dueDate}</span>}
+          </div>
+
+          <div className="ca-field">
+            <label htmlFor="assignment-marks">Maximum marks</label>
+            <input id="assignment-marks" type="number" min="1" step="1" className={`ca-input ${errors.maxMarks ? "ca-input-error" : ""}`}
+              value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} />
+            {errors.maxMarks && <span className="ca-error">{errors.maxMarks}</span>}
           </div>
 
           {/* File Upload */}
@@ -401,6 +412,14 @@ export default function CreateAssignment() {
           </div>
 
           {/* Submit */}
+          <div className="ca-field">
+            <label htmlFor="assignment-visibility">Student access</label>
+            <select id="assignment-visibility" className="ca-input" value={isPublished ? "publish" : "draft"}
+              onChange={(e) => setIsPublished(e.target.value === "publish")}>
+              <option value="publish">Publish now — visible to the batch</option>
+              <option value="draft">Save draft — only teachers can see it</option>
+            </select>
+          </div>
           <div className="ca-actions">
             <button
               className="ca-create-btn"
@@ -408,7 +427,7 @@ export default function CreateAssignment() {
               disabled={submitting}
               data-tour="assignment-create.submit"
             >
-              {submitting ? "Saving…" : isEditing ? "Update" : "Create"}
+              {submitting ? "Saving…" : isPublished ? isEditing ? "Update and publish" : "Publish assignment" : "Save draft"}
             </button>
           </div>
 

@@ -122,7 +122,7 @@ export default function NotificationBell() {
     // wrong-id submissions 404. The /counselor/... → /teacher/counsellor/...
     // mapping and the unrecognised-path fallback live in the navigator hook,
     // shared with the Comm Center list.
-    if (link_url && link_url.startsWith("/")) {
+    if (link_url) {
       if (openLink(link_url)) { setOpen(false); return; }
     }
 

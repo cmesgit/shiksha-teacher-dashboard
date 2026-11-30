@@ -6,23 +6,16 @@ import api from "../api/apiClient";
 import ClassroomUI from "../components/live/ClassroomUI";
 import ReconnectingBanner from "../components/live/ReconnectingBanner";
 import ReviewModal from "../components/live/ReviewModal";
+import { roomOptions } from "../components/live/roomOptions";
 
+// The LiveKit credentials used to be cached in sessionStorage and replayed
+// on the next mount whenever the JWT still had >30s left, which skipped the
+// /join/ call — the only place the server re-checks the class is still
+// live and that this teacher may present in it. A teacher who closed the
+// tab after ending a class but before finishing the review walked straight
+// back into the completed session on the next visit. The cache is removed
+// rather than merely bypassed: nothing else in this app reads the key.
 const cacheKey = (id) => `livekit_session_${id}`;
-
-function readCache(id) {
-  try {
-    const raw = sessionStorage.getItem(cacheKey(id));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    const payload = JSON.parse(atob(parsed.token.split(".")[1]));
-    if (payload.exp * 1000 > Date.now() + 30_000) return parsed;
-    sessionStorage.removeItem(cacheKey(id));
-    return null;
-  } catch {
-    sessionStorage.removeItem(cacheKey(id));
-    return null;
-  }
-}
 
 /* ── Fullscreen wrapper styles (kills scroll). Full-viewport dark overlay
    per the design handoff's video-conference spec (section 10) — no padding,
@@ -72,18 +65,12 @@ export default function TeacherLiveSession() {
     joiningRef.current = true;
 
     const join = async () => {
-      // Reuse cached token on refresh — teacher stays in session
-      const cached = readCache(id);
-      if (cached) {
-        setSessionData(cached);
-        setLoading(false);
-        return;
-      }
-
+      // Always ask the server (see the cacheKey comment above for why).
       try {
         setLoading(true);
         const res = await api.post(`/livestream/sessions/${id}/join/`);
-        sessionStorage.setItem(cacheKey(id), JSON.stringify(res.data));
+        // Clear any token this tab cached before the fast-path was removed.
+        sessionStorage.removeItem(cacheKey(id));
         setSessionData(res.data);
       } catch (err) {
         console.error(err);
@@ -188,6 +175,7 @@ export default function TeacherLiveSession() {
   return (
     <div style={fullscreenWrap}>
       <LiveKitRoom
+        options={roomOptions}
         serverUrl={sessionData.livekit_url}
         token={sessionData.token}
         connect={true}

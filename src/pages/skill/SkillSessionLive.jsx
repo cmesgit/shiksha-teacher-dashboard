@@ -25,6 +25,7 @@ import api from "../../shared/apiClient";
 import TeacherPrivateClassroomUI from "../../components/live/TeacherPrivateClassroomUI";
 import ReconnectingBanner from "../../components/live/ReconnectingBanner";
 import "../../styles/privateSessions.css";
+import { roomOptions } from "../../components/live/roomOptions";
 
 const fullscreenWrap = {
   width: "100vw",
@@ -132,6 +133,7 @@ export default function SkillSessionLive() {
   return (
     <div style={fullscreenWrap}>
       <LiveKitRoom
+        options={roomOptions}
         serverUrl={livekitData.ws_url || livekitData.livekit_url}
         token={livekitData.token}
         connect={true}

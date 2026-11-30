@@ -29,7 +29,7 @@ import TeacherGroupSessionControlBar from "./TeacherGroupSessionControlBar";
 import React, { useState, useRef, useEffect } from "react";
 import "../../styles/teacherGroupSessionLive.css";
 import api from "../../api/apiClient";
-import groupSessionService from "../../api/groupSessionService";
+import groupSessionService, { extractApiError } from "../../api/groupSessionService";
 import { useAuth } from "../../contexts/AuthContext";
 import soundManager from "../../utils/soundManager";
 import { MdFullscreen, MdFullscreenExit } from "react-icons/md";
@@ -203,31 +203,58 @@ export default function GroupSessionClassroomUI({
     return () => { cancelled = true; clearInterval(interval); };
   }, [isHost, admitMode, activePanel, peopleTab, session?.id]);
 
+  // Admit/deny/mode-change used to swallow every failure into a console
+  // line with no busy guard. When one of these 403'd the card simply stayed
+  // in the list and nothing moved on screen, so the host clicked again and
+  // again while the guest sat on "Asking to join..." forever with no signal
+  // that anything had gone wrong. `lobbyBusy` holds the id (or "mode")
+  // currently in flight so the matching control can disable itself.
+  const [lobbyBusy, setLobbyBusy] = useState(null);
+  const [lobbyError, setLobbyError] = useState("");
+
   const toggleAdmitMode = async () => {
+    if (lobbyBusy) return;
     const next = admitMode === "lobby" ? "open" : "lobby";
+    setLobbyBusy("mode");
+    setLobbyError("");
     try {
       await groupSessionService.setAdmitMode(session?.id, next);
       setAdmitMode(next);
     } catch (e) {
       console.error("setAdmitMode failed", e);
+      setLobbyError(extractApiError(e, "Could not change the admit setting."));
+    } finally {
+      setLobbyBusy(null);
     }
   };
 
   const admitRequest = async (requestId) => {
+    if (lobbyBusy) return;
+    setLobbyBusy(requestId);
+    setLobbyError("");
     try {
       await groupSessionService.admitJoinRequest(session?.id, requestId);
       setJoinRequests((prev) => prev.filter((r) => r.id !== requestId));
     } catch (e) {
       console.error("admit failed", e);
+      setLobbyError(extractApiError(e, "Could not admit this person."));
+    } finally {
+      setLobbyBusy(null);
     }
   };
 
   const denyRequest = async (requestId) => {
+    if (lobbyBusy) return;
+    setLobbyBusy(requestId);
+    setLobbyError("");
     try {
       await groupSessionService.denyJoinRequest(session?.id, requestId);
       setJoinRequests((prev) => prev.filter((r) => r.id !== requestId));
     } catch (e) {
       console.error("deny failed", e);
+      setLobbyError(extractApiError(e, "Could not turn this person away."));
+    } finally {
+      setLobbyBusy(null);
     }
   };
 
@@ -693,12 +720,22 @@ export default function GroupSessionClassroomUI({
 
               {peopleTab === "requests" && (
                 <div className="tgs-ppl-list">
+                  {lobbyError && (
+                    <p
+                      className="tgs-ppl-empty"
+                      role="alert"
+                      style={{ color: "#ef4444", fontWeight: 600 }}
+                    >
+                      {lobbyError}
+                    </p>
+                  )}
                   {isHost && (
                     <label className="tgs-ppl-card" style={{ cursor: "pointer" }}>
                       <input
                         type="checkbox"
                         checked={admitMode === "lobby"}
                         onChange={toggleAdmitMode}
+                        disabled={!!lobbyBusy}
                         style={{ marginRight: 10 }}
                       />
                       <span className="tgs-ppl-info">
@@ -721,6 +758,7 @@ export default function GroupSessionClassroomUI({
                           <button
                             type="button"
                             onClick={() => admitRequest(r.id)}
+                            disabled={!!lobbyBusy}
                             style={{ background: "#006d78", color: "#fff", border: "none", borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                           >
                             Admit
@@ -728,6 +766,7 @@ export default function GroupSessionClassroomUI({
                           <button
                             type="button"
                             onClick={() => denyRequest(r.id)}
+                            disabled={!!lobbyBusy}
                             style={{ background: "transparent", color: "#ef4444", border: "none", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                           >
                             Deny

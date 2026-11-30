@@ -6,6 +6,7 @@ import TeacherPrivateClassroomUI from "../components/live/TeacherPrivateClassroo
 import ReconnectingBanner from "../components/live/ReconnectingBanner";
 import ReviewModal from "../components/live/ReviewModal";
 import "../styles/privateSessions.css";
+import { roomOptions } from "../components/live/roomOptions";
 
 /* ── Same fullscreen wrapper as TeacherLiveSession ── */
 const fullscreenWrap = {
@@ -87,12 +88,21 @@ export default function PrivateSessionLive() {
   // Explicit, confirmed action that actually ends the session for both
   // parties (was previously what the plain Leave button did unconditionally).
   const handleEndSession = async () => {
+    // Navigating regardless of the result meant a failed end looked
+    // identical to a successful one: the teacher landed back on the
+    // dashboard while the session stayed `ongoing` server-side and the
+    // student was still sitting in the room. Stay put and say so instead.
     try {
       await privateSessionService.endSession(id);
+      navigate("/teacher/private-sessions");
     } catch (err) {
       console.error("Failed to end session:", err);
+      const msg =
+        err?.response?.data?.error ||
+        err?.response?.data?.detail ||
+        "Could not end the session. The student is still in the room.";
+      window.alert(msg);
     }
-    navigate("/teacher/private-sessions");
   };
 
   // Both the plain Leave and the explicit End Session show the review
@@ -169,6 +179,7 @@ export default function PrivateSessionLive() {
   return (
     <div style={fullscreenWrap}>
       <LiveKitRoom
+        options={roomOptions}
         serverUrl={livekitData.livekit_url}
         token={livekitData.token}
         connect={true}

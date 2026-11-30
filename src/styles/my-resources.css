@@ -42,6 +42,35 @@
 
 .mres-seg { flex: 0 0 auto; }
 
+.mres-create {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
+}
+
+.mres-create__heading {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mres-create__heading strong { color: var(--ink); font-size: var(--fs-body); }
+.mres-create > .ac-select { flex: 1 1 190px; }
+
+.mres-moreFilters { flex: 1 1 100%; }
+.mres-moreFilters summary { cursor: pointer; color: var(--action); font-weight: 700; }
+.mres-moreFilters__fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+
+.mres-create .ac-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .mres-linkBtn {
   background: none;
   border: 0;
