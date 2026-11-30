@@ -16,7 +16,7 @@
 // already used by every other converted screen — this page reuses it rather
 // than inventing its own row shape.
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { useOutletContext, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import "../styles/academyScreens.css";
 import "../styles/dashboard.css";
 import { useAuth } from "../contexts/AuthContext";
@@ -264,8 +264,6 @@ function ScheduleRow({ item, onClick }) {
 }
 
 export default function TeacherDashboard() {
-  const outletContext = useOutletContext();
-  const active        = outletContext?.active || "sessions";
   const navigate       = useNavigate();
   const { teacherInfo, user } = useAuth();
 
@@ -483,64 +481,58 @@ export default function TeacherDashboard() {
   const goToSession = (s) => navigate(`/teacher/live/${s.id}`);
 
   // ── MOBILE (design is a 1240px-desktop-only prototype — silent on
-  // mobile, so this keeps the existing lightweight tabbed fallback, just
-  // rendered with the same row components as desktop) ──────────────────
+  // mobile, so this keeps the existing lightweight fallback, just rendered
+  // with the same row components as desktop). Used to be one section at a
+  // time behind a swipeable tab bar (TeacherTopSliderTabs) — removed
+  // 2026-11-30, not in any design screen and explicitly not wanted. Same
+  // sections, stacked vertically instead, matching the desktop layout
+  // below (which has always been stacked) and the student app's dashboard. ──
   if (isMobile) {
     return (
       <div className="dashboard">
-        {active === "sessions" && (
-          <div className="dash-card">
-            <h4>Upcoming Live Sessions</h4>
-            <div className="dash-list">
-              {sessions.length === 0 && <p>No sessions this week</p>}
-              {sessions.map((s) => <SessionRow key={s.id} s={s} onAction={goToSession} />)}
-            </div>
+        <div className="dash-card">
+          <h4>Upcoming Live Sessions</h4>
+          <div className="dash-list">
+            {sessions.length === 0 && <p>No sessions this week</p>}
+            {sessions.map((s) => <SessionRow key={s.id} s={s} onAction={goToSession} />)}
           </div>
-        )}
+        </div>
 
-        {active === "assignments" && (
-          <div className="dash-card">
-            <h4>Assignments</h4>
-            <div className="dash-list">
-              {assignments.length === 0 && <p>No assignments</p>}
-              {assignments.map((a) => (
-                <WorkRow key={a.id} item={a} kind="assignments"
-                  onOpen={() => a.subject_id && navigate(`/teacher/classes/${a.subject_id}/assignments`)} />
-              ))}
-            </div>
+        <div className="dash-card">
+          <h4>Assignments</h4>
+          <div className="dash-list">
+            {assignments.length === 0 && <p>No assignments</p>}
+            {assignments.map((a) => (
+              <WorkRow key={a.id} item={a} kind="assignments"
+                onOpen={() => a.subject_id && navigate(`/teacher/classes/${a.subject_id}/assignments`)} />
+            ))}
           </div>
-        )}
+        </div>
 
-        {active === "quizzes" && (
-          <div className="dash-card">
-            <h4>Quizzes</h4>
-            <div className="dash-list">
-              {quizzes.length === 0 && <p>No quizzes</p>}
-              {quizzes.map((q) => (
-                <WorkRow key={q.id} item={q} kind="quizzes"
-                  onOpen={() => q.subject_id && navigate(`/teacher/classes/${q.subject_id}/quizzes`)} />
-              ))}
-            </div>
+        <div className="dash-card">
+          <h4>Quizzes</h4>
+          <div className="dash-list">
+            {quizzes.length === 0 && <p>No quizzes</p>}
+            {quizzes.map((q) => (
+              <WorkRow key={q.id} item={q} kind="quizzes"
+                onOpen={() => q.subject_id && navigate(`/teacher/classes/${q.subject_id}/quizzes`)} />
+            ))}
           </div>
-        )}
+        </div>
 
-        {active === "notifications" && (
-          <div className="dash-card">
-            <h4>Notifications</h4>
-            <div className="dash-list">
-              {notifications.length === 0 && <p>No notifications</p>}
-              {notifications.map((item) => <ActivityRow key={item.id} item={item} onRead={markOneRead} />)}
-            </div>
+        <CalendarWidget
+          events={calendarEvents}
+          selectedDate={selectedDate}
+          onDateSelect={handleDateSelect}
+        />
+
+        <div className="dash-card">
+          <h4>Notifications</h4>
+          <div className="dash-list">
+            {notifications.length === 0 && <p>No notifications</p>}
+            {notifications.map((item) => <ActivityRow key={item.id} item={item} onRead={markOneRead} />)}
           </div>
-        )}
-
-        {active === "calendar" && (
-          <CalendarWidget
-            events={calendarEvents}
-            selectedDate={selectedDate}
-            onDateSelect={handleDateSelect}
-          />
-        )}
+        </div>
       </div>
     );
   }
