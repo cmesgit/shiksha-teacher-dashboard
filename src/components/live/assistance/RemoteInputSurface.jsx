@@ -120,10 +120,18 @@ export default function RemoteInputSurface({
   }, [engaged, disengage]);
 
   /* ── Pointer ────────────────────────────────────────────────────────── */
+  /* 🔴 Find the <video> ourselves rather than demanding a ref.
+     The tile renders LiveKit's <VideoTrack>, a component — not an element —
+     so a caller has no clean ref to hand us, and a caller who guesses wrong
+     gets a wrong contentBox and a cursor that lands in the wrong place, with
+     no error. Reading the element out of our own subtree removes that whole
+     class of integration mistake; `videoRef` stays supported for a caller who
+     does have one. */
   const pointAt = useCallback((e) => {
-    const video = videoRef?.current;
     const surface = surfaceRef.current;
-    if (!video || !surface) return null;
+    if (!surface) return null;
+    const video = videoRef?.current || surface.querySelector("video");
+    if (!video || !video.videoWidth) return null;
     const rect = surface.getBoundingClientRect();
     const box = contentBox(
       rect.width, rect.height, video.videoWidth, video.videoHeight,
