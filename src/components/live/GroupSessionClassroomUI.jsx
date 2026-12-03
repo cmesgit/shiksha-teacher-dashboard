@@ -33,6 +33,14 @@ import groupSessionService, { extractApiError } from "../../api/groupSessionServ
 import { useAuth } from "../../contexts/AuthContext";
 import soundManager from "../../utils/soundManager";
 import { MdFullscreen, MdFullscreenExit } from "react-icons/md";
+/* RC-011/RC-015 — remote assistance. Generated from shared/; edit the canonical
+   copy in shared/src/components/live/assistance/ and run `npm run sync:shared`. */
+import AssistanceProvider from "./assistance/AssistanceProvider";
+import AssistanceMenu from "./assistance/AssistanceMenu";
+import ControlRequestDialog from "./assistance/ControlRequestDialog";
+import ControlStatusBar from "./assistance/ControlStatusBar";
+import ControlledScreen from "./assistance/ControlledScreen";
+import "./assistance/assistance.css";
 
 function formatDate(d) {
   if (!d) return "—";
@@ -566,6 +574,20 @@ export default function GroupSessionClassroomUI({
   );
 
   return (
+    /* RC-011. Two independent gates: this client flag AND the server's
+       GlobalSettings flags. While either is off every collaboration route
+       answers 404 and every surface below renders null — a client flag alone
+       cannot conjure the feature, which is the point. */
+    <AssistanceProvider
+      session={{ kind: "group", id: session?.id }}
+      participantSid={room?.localParticipant?.sid || null}
+      currentUserId={myUserId}
+      enabled={
+        import.meta.env.VITE_ASSISTANCE_ENABLED === "true"
+        && !!session?.id
+        && !!room?.localParticipant?.sid
+      }
+    >
     <div
       className={
         "tgs-room" +
@@ -574,6 +596,13 @@ export default function GroupSessionClassroomUI({
       }
       ref={containerRef}
     >
+      {/* 🔴 OD-01 makes this a hard requirement, not a nicety: anyone in the
+          room must be able to learn that remote assistance is possible here
+          BEFORE a request can be made. ControlStatusBar renders the live
+          state; it returns null when nothing is happening. */}
+      <ControlStatusBar />
+      <ControlRequestDialog />
+      <AssistanceMenu />
       {raiseHandToasts.length > 0 && (
         <div className="tgs-rh-toasts">
           {raiseHandToasts.map((t) => (
@@ -601,7 +630,12 @@ export default function GroupSessionClassroomUI({
           /* ---------- SPOTLIGHT (screen share) ---------- */
           <div className="tgs-stage tgs-stage--spotlight">
             <div className="tgs-spotlight-main">
-              <VideoTrack trackRef={screenShareTrack} />
+              {/* RC-015. Renders the video unchanged unless this user is the
+                  controller of an ACTIVE grant AND the spotlight is the
+                  companion's own rcdev_* track. */}
+              <ControlledScreen trackRef={screenShareTrack}>
+                <VideoTrack trackRef={screenShareTrack} />
+              </ControlledScreen>
               <span className="tgs-spotlight-label">
                 {(screenShareTrack.participant?.name || "Presenter")} · Presenting
               </span>
@@ -833,5 +867,6 @@ export default function GroupSessionClassroomUI({
         </div>
       )}
     </div>
+    </AssistanceProvider>
   );
 }
