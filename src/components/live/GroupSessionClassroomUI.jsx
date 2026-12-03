@@ -596,10 +596,26 @@ export default function GroupSessionClassroomUI({
       }
       ref={containerRef}
     >
-      {/* 🔴 OD-01 makes this a hard requirement, not a nicety: anyone in the
-          room must be able to learn that remote assistance is possible here
-          BEFORE a request can be made. ControlStatusBar renders the live
-          state; it returns null when nothing is happening. */}
+      {/* ⚠ These are the live-state surfaces, NOT the OD-01 disclosure.
+          An earlier version of this comment claimed they satisfied it. They do
+          not: OD-01's requirement is on the ADMIT UI — "a host clicking
+          'Admit' to let someone watch, and thereby granting them standing to
+          request desktop control, is exactly the kind of silent widening this
+          pack exists to prevent" (architecture-decisions.md, OD-01, point 2).
+
+          🔴 STILL MISSING HERE. shiksha-frontend implements it as a local
+          `AdmitControlDisclosure` in its own GroupSessionClassroomUI, shown in
+          the join-requests list and gated on BOTH `available` and an
+          `instant` session — in a scheduled classroom OD-01 keeps control
+          teacher-initiated, so admitting confers no such standing and saying
+          it would be false in the other direction.
+
+          To close it here: move that component into
+          shared/src/components/live/assistance/, sync, and render it in the
+          requests tab (see `joinRequests` / `peopleTab === "requests"`).
+          First establish whether this app ever hosts `session_type="instant"`
+          rooms — if it only ever hosts scheduled sessions, the disclosure does
+          not apply and that should be written down rather than assumed. */}
       <ControlStatusBar />
       <ControlRequestDialog />
       <AssistanceMenu />
