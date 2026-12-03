@@ -368,3 +368,22 @@
   .sa-input-surface,
   .sa-input-hint { transition: none; }
 }
+
+/* ── OD-01 admit-time disclosure ────────────────────────────────────────
+ * Shown in the join-requests list before a host admits anyone. It must read
+ * as a caution the host has to take in, not as decorative helper text — but
+ * it must not look like an error either, because nothing has gone wrong.
+ * Colour is deliberately not the only signal: it is a bordered block with its
+ * own background, so it still reads as set-apart in high contrast or
+ * greyscale.
+ */
+.sa-admit-disclosure {
+  text-align: left;
+  line-height: 1.5;
+  margin: 0 0 0.75rem;
+  padding: 10px 12px;
+  border: 1px solid #d9a441;
+  border-radius: 8px;
+  background: #fff6e5;
+  color: #3d2f10;
+}

@@ -40,6 +40,7 @@ import AssistanceMenu from "./assistance/AssistanceMenu";
 import ControlRequestDialog from "./assistance/ControlRequestDialog";
 import ControlStatusBar from "./assistance/ControlStatusBar";
 import ControlledScreen from "./assistance/ControlledScreen";
+import AdmitControlDisclosure from "./assistance/AdmitControlDisclosure";
 import "./assistance/assistance.css";
 
 function formatDate(d) {
@@ -596,28 +597,8 @@ export default function GroupSessionClassroomUI({
       }
       ref={containerRef}
     >
-      {/* ⚠ These are the live-state surfaces, NOT the OD-01 disclosure.
-          An earlier version of this comment claimed they satisfied it. They do
-          not: OD-01's requirement is on the ADMIT UI — "a host clicking
-          'Admit' to let someone watch, and thereby granting them standing to
-          request desktop control, is exactly the kind of silent widening this
-          pack exists to prevent" (architecture-decisions.md, OD-01, point 2).
-
-          🔴 STILL MISSING HERE. shiksha-frontend implements it as a local
-          `AdmitControlDisclosure` in its own GroupSessionClassroomUI, shown in
-          the join-requests list and gated on BOTH `available` and an
-          `instant` session — in a scheduled classroom OD-01 keeps control
-          teacher-initiated, so admitting confers no such standing and saying
-          it would be false in the other direction.
-
-          To close it here: move that component into
-          shared/src/components/live/assistance/, sync, and render it in the
-          requests tab (see `joinRequests` / `peopleTab === "requests"`).
-          ✅ Checked 2026-12-01: this app DOES host instant sessions — see the
-          "Start instant session" button in pages/GroupSessions.jsx and
-          groupSessionService.startInstant. GroupSessionLive.jsx also gives
-          everyone PRESENTER in an instant room, which is the symmetric-standing
-          collab OD-01 is about. So the disclosure IS required here. */}
+      {/* Live-state surfaces. The OD-01 admit disclosure is separate and
+          lives in the join-requests list below — see AdmitControlDisclosure. */}
       <ControlStatusBar />
       <ControlRequestDialog />
       <AssistanceMenu />
@@ -772,6 +753,15 @@ export default function GroupSessionClassroomUI({
 
               {peopleTab === "requests" && (
                 <div className="tgs-ppl-list">
+                  {/* 🔴 OD-01. Before the host admits anyone, not after: this
+                      app hosts instant sessions, and in one of those admitting
+                      someone grants them standing to ask for the host's
+                      desktop. Renders null in a scheduled classroom (where
+                      control stays teacher-initiated) and while the feature is
+                      off (where admitting confers nothing). */}
+                  <AdmitControlDisclosure
+                    instant={session?.sessionType === "instant"}
+                  />
                   {lobbyError && (
                     <p
                       className="tgs-ppl-empty"
