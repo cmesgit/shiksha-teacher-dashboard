@@ -613,9 +613,11 @@ export default function GroupSessionClassroomUI({
           To close it here: move that component into
           shared/src/components/live/assistance/, sync, and render it in the
           requests tab (see `joinRequests` / `peopleTab === "requests"`).
-          First establish whether this app ever hosts `session_type="instant"`
-          rooms — if it only ever hosts scheduled sessions, the disclosure does
-          not apply and that should be written down rather than assumed. */}
+          ✅ Checked 2026-12-01: this app DOES host instant sessions — see the
+          "Start instant session" button in pages/GroupSessions.jsx and
+          groupSessionService.startInstant. GroupSessionLive.jsx also gives
+          everyone PRESENTER in an instant room, which is the symmetric-standing
+          collab OD-01 is about. So the disclosure IS required here. */}
       <ControlStatusBar />
       <ControlRequestDialog />
       <AssistanceMenu />
