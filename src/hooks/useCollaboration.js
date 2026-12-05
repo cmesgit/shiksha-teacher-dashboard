@@ -45,6 +45,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
 
   const versions = useRef(new Map());
   const grantCache = useRef(new Map());
+  const liveSeen = useRef(new Set());
   const socketRef = useRef(null);
   const closedRef = useRef(false);
   const backoffRef = useRef(RECONNECT_MIN_MS);
@@ -87,11 +88,17 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
           name: h.owner.name ?? h.owner.display_name,
         },
       }));
-      // Live grants are fetched in full (cached per id@version) because the
-      // snapshot omits who the parties are; settled ones need no detail.
+      // Grants are fetched in full (cached per id@version) because the snapshot omits
+      // who the parties are. That covers every live grant, and also a settled grant
+      // this page saw while it was live: the provider's "Control stopped" notice only
+      // shows for a terminal grant it can match to the user, and without the parties it
+      // never could. Settled grants the page never saw live need no detail (up to 50
+      // old rows would otherwise be fetched on every first load).
       const LIVE = ["requested", "approved", "active", "paused"];
       const grants = await Promise.all((data?.grants || []).map(async (g) => {
-        if (g.controller || g.target || !LIVE.includes(g.state)) return g;
+        const live = LIVE.includes(g.state);
+        if (live) liveSeen.current.add(g.id);
+        if (g.controller || g.target || !(live || liveSeen.current.has(g.id))) return g;
         const key = g.id + "@" + g.version;
         if (grantCache.current.has(key)) return grantCache.current.get(key);
         try {

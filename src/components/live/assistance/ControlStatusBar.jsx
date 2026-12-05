@@ -22,6 +22,18 @@ import React, { useCallback, useState } from "react";
 
 import { useAssistance } from "./AssistanceProvider";
 
+/* Pause and Resume are not offered, because the companion cannot honour them.
+ *
+ * The companion has no resume: its core states that a pause ends the epoch and coming
+ * back is a fresh activation. The server still has a `paused` state and a resume-intent
+ * route, but a browser pause makes the companion's next lease renewal answer
+ * `409 not_active`, and the companion then ends the grant (reported as an owner stop).
+ * A Pause button therefore behaves as Stop, and a Resume button can never succeed.
+ * Offering either would promise the owner something that does not happen. Flip this
+ * when the companion implements resume (device `resume` call, native re-approval, a
+ * fresh epoch); the rest of this bar already handles the paused state. */
+export const PAUSE_SUPPORTED = false;
+
 export function StatusBar({
   grant, role, onStop, onPause, onResumeIntent, busy = false,
 }) {
@@ -56,13 +68,13 @@ export function StatusBar({
           Stop control
         </button>
 
-        {isHost && !paused ? (
+        {PAUSE_SUPPORTED && isHost && !paused ? (
           <button type="button" className="sa-btn" onClick={onPause} disabled={busy}>
             Pause
           </button>
         ) : null}
 
-        {isHost && paused ? (
+        {PAUSE_SUPPORTED && isHost && paused ? (
           <button type="button" className="sa-btn" onClick={onResumeIntent} disabled={busy}>
             Resume — needs confirming on your computer
           </button>
