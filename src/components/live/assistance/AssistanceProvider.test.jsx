@@ -17,7 +17,7 @@ vi.mock("../../../api/collaborationService", () => ({
   CollaborationError: class CollaborationError extends Error {},
 }));
 
-import { deriveAssistance } from "./AssistanceProvider";
+import { deriveAssistance, endedText } from "./AssistanceProvider";
 
 const ME = "u-me";
 const OTHER = "u-other";
@@ -134,5 +134,16 @@ describe("empty and malformed snapshots", () => {
     const d = deriveAssistance(snap([{ id: "x", state: "requested" }], [{ id: "y" }]), ME);
     expect(d.incoming).toBeNull();
     expect(d.hosts).toHaveLength(0);
+  });
+});
+
+describe("endedText", () => {
+  it("explains local_stop as an action on the controlled computer, not a fault", () => {
+    expect(endedText("revoked", "local_stop")).toMatch(/computer being controlled/);
+  });
+  it("falls back to the state wording when there is no known reason", () => {
+    expect(endedText("expired", null)).toBe("The permission expired.");
+    expect(endedText("revoked", "something_new")).toBe("Control was stopped.");
+    expect(endedText("weird", undefined)).toBe("Control stopped.");
   });
 });
