@@ -39,6 +39,29 @@ export function companionIdentity(hostBindingId) {
   return `rcdev_${hostBindingId}`;
 }
 
+/** DOM `MouseEvent.button` index -> the wire name the companion decodes. */
+const BUTTON_NAMES = ['left', 'middle', 'right'];
+
+/** The companion refuses a wheel delta outside this many steps (wire.rs). */
+export const MAX_WHEEL_STEPS = 10;
+
+/**
+ * Convert a DOM wheel delta to the wire's unit: wheel notches ("normalized
+ * logical wheel steps"), which the Windows adapter scales by WHEEL_DELTA.
+ *
+ * The DOM reports pixels (a notch is ~100 in Chromium), lines (3 per notch) or
+ * pages depending on `deltaMode`. Sending the raw number made the companion
+ * refuse every scroll as out of range (a single notch is 100, the limit is 10).
+ * Positive stays "down"; the adapter owns the sign flip to Windows.
+ */
+export function wheelSteps(delta, deltaMode = 0) {
+  if (!Number.isFinite(delta)) return 0;
+  const steps = deltaMode === 1 ? delta / 3
+    : deltaMode === 2 ? delta * MAX_WHEEL_STEPS
+      : delta / 100;
+  return Math.max(-MAX_WHEEL_STEPS, Math.min(MAX_WHEEL_STEPS, steps));
+}
+
 export class InputTransport {
   /**
    * @param {object} o
@@ -64,6 +87,7 @@ export class InputTransport {
 
     this.pendingMove = null;
     this.lastSentMove = null;
+    this.lastPoint = null;
     this.lastHeartbeatAt = -Infinity;
   }
 
@@ -132,18 +156,50 @@ export class InputTransport {
     this.pendingMove = point;
   }
 
-  /** A discrete action. Reliable: losing a button-up leaves a button held. */
+  /**
+   * Flush a pending coalesced move, then say where the pointer is for a
+   * location-dependent action. The wire contract requires `u`, `v` and
+   * `motion_seq` on button and wheel: the position applies atomically before
+   * the event, and `motion_seq` is the highest move sequence the action
+   * references, so a later-arriving lossy move cannot drag the cursor back.
+   * Returns null when no position is known — nothing is sent rather than a
+   * packet that would move the cursor somewhere arbitrary.
+   */
+  _pointer(point) {
+    if (point) this.pendingMove = point;
+    this._flushMove();
+    const at = point || this.lastPoint;
+    if (!at) return null;
+    this.lastPoint = at;
+    return { u: at.u, v: at.v, motion_seq: this.seq.motion };
+  }
+
+  /**
+   * A discrete action. Reliable: losing a button-up leaves a button held.
+   *
+   * `button` is the DOM `MouseEvent.button` (0, 1, 2); the wire carries
+   * "left" | "middle" | "right". Back/forward (3, 4) are never sent.
+   */
   button(button, down, point) {
     if (!this.active) return null;
-    if (down) this.buttons.add(button);
-    else this.buttons.delete(button);
-    return this._send('button', { button, down, ...(point || {}) }, true);
+    const name = BUTTON_NAMES[button];
+    if (!name) return null;
+    const at = this._pointer(point);
+    if (!at) return null;
+    if (down) this.buttons.add(name);
+    else this.buttons.delete(name);
+    return this._send('button', { button: name, down, ...at }, true);
   }
 
   scroll(dx, dy, point) {
     if (!this.active) return null;
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
-    return this._send('scroll', { dx, dy, ...(point || {}) }, true);
+    // Always decodable: the companion rejects anything beyond +/-10 steps.
+    dx = Math.max(-MAX_WHEEL_STEPS, Math.min(MAX_WHEEL_STEPS, dx));
+    dy = Math.max(-MAX_WHEEL_STEPS, Math.min(MAX_WHEEL_STEPS, dy));
+    const at = this._pointer(point);
+    if (!at) return null;
+    return this._send('wheel', { dx, dy, ...at }, true);
   }
 
   key(code, down) {
@@ -172,7 +228,10 @@ export class InputTransport {
     if (!this.active) return [];
     const sent = [];
     for (const code of [...this.pressed]) sent.push(this.key(code, false));
-    for (const b of [...this.buttons]) sent.push(this.button(b, false, null));
+    // `this.buttons` holds wire names; release at the last known position.
+    for (const name of [...this.buttons]) {
+      sent.push(this.button(BUTTON_NAMES.indexOf(name), false, null));
+    }
     this.pendingMove = null;
     return sent.filter(Boolean);
   }
@@ -183,6 +242,18 @@ export class InputTransport {
     this.buttons.clear();
     this.pendingMove = null;
     this.lastSentMove = null;
+    this.lastPoint = null;
+  }
+
+  _flushMove() {
+    if (!this.pendingMove) return;
+    const next = this.pendingMove;
+    this.pendingMove = null;
+    // Skip a move that would not change anything at wire precision.
+    if (!this.lastSentMove || !samePointish(this.lastSentMove, next)) {
+      this.lastSentMove = next;
+      this._send('move', { u: next.u, v: next.v }, false);
+    }
   }
 
   /**
@@ -193,15 +264,7 @@ export class InputTransport {
   tick(now) {
     if (!this.active) return;
 
-    if (this.pendingMove) {
-      const next = this.pendingMove;
-      this.pendingMove = null;
-      // Skip a move that would not change anything at wire precision.
-      if (!this.lastSentMove || !samePointish(this.lastSentMove, next)) {
-        this.lastSentMove = next;
-        this._send('move', { u: next.u, v: next.v }, false);
-      }
-    }
+    this._flushMove();
 
     if (now - this.lastHeartbeatAt >= HEARTBEAT_MS) {
       this.lastHeartbeatAt = now;

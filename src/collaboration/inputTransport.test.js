@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  InputTransport, TOPIC_INPUT, TOPIC_MOTION, companionIdentity,
+  InputTransport, wheelSteps, TOPIC_INPUT, TOPIC_MOTION, companionIdentity,
 } from './inputTransport.js';
 import { contentBox, toNormalised, quantise } from './coordinates.js';
 
@@ -110,11 +110,11 @@ describe('the heartbeat', () => {
   it('carries the pressed set, so a key released off-screen is released remotely', () => {
     const { t, sent } = harness();
     t.key('ControlLeft', true);
-    t.button(0, true, null);
+    t.button(0, true, { u: 0.5, v: 0.5 });
     t.tick(0);
     const hb = sent.find((s) => s.json.kind === 'heartbeat');
     assert.deepEqual(hb.json.body.keys, ['ControlLeft']);
-    assert.deepEqual(hb.json.body.buttons, [0]);
+    assert.deepEqual(hb.json.body.buttons, ['left']);
   });
 
   it('is rate limited rather than sent every tick', () => {
@@ -133,7 +133,7 @@ describe('releasing on focus loss', () => {
     const { t, sent } = harness();
     t.key('ControlLeft', true);
     t.key('KeyC', true);
-    t.button(0, true, null);
+    t.button(0, true, { u: 0.25, v: 0.75 });
     sent.length = 0;
 
     t.releaseAll();
@@ -141,8 +141,12 @@ describe('releasing on focus loss', () => {
     assert.deepEqual(ups, [
       ['key', 'ControlLeft', false],
       ['key', 'KeyC', false],
-      ['button', 0, false],
+      ['button', 'left', false],
     ]);
+    // The release happens where the pointer last was, never somewhere arbitrary.
+    const up = sent.find((s) => s.json.kind === 'button').json.body;
+    assert.equal(up.u, 0.25);
+    assert.equal(up.v, 0.75);
     // And the next heartbeat must agree that nothing is held.
     t.tick(1000);
     const hb = sent.find((s) => s.json.kind === 'heartbeat');
@@ -225,5 +229,67 @@ describe('coordinates', () => {
     assert.equal(contentBox(0, 0, 1920, 1080), null);
     assert.equal(toNormalised(10, 10, null), null);
     assert.equal(toNormalised(NaN, 10, contentBox(100, 100, 100, 100)), null);
+  });
+});
+
+describe('button and wheel wire shape (companion decodes strictly)', () => {
+  it('names the button and carries u, v and motion_seq', () => {
+    const { t, sent } = harness();
+    t.moveTo({ u: 0.4, v: 0.6 });
+    t.button(2, true, { u: 0.4, v: 0.6 });
+    const b = sent.find((s) => s.json.kind === 'button').json.body;
+    assert.deepEqual(Object.keys(b).sort(), ['button', 'down', 'motion_seq', 'u', 'v']);
+    assert.equal(b.button, 'right');
+    assert.equal(b.down, true);
+    assert.equal(typeof b.motion_seq, 'number');
+  });
+
+  it('references the move it just flushed, so a late lossy move cannot drag the cursor back', () => {
+    const { t, sent } = harness();
+    t.button(0, true, { u: 0.1, v: 0.2 });
+    const move = sent.find((s) => s.json.kind === 'move');
+    const btn = sent.find((s) => s.json.kind === 'button');
+    assert.ok(move, 'the position is sent as a move first');
+    assert.equal(btn.json.body.motion_seq, move.json.seq);
+  });
+
+  it('sends wheel, not scroll, with the same required fields', () => {
+    const { t, sent } = harness();
+    t.scroll(0, 3, { u: 0.5, v: 0.5 });
+    assert.equal(sent.some((s) => s.json.kind === 'scroll'), false);
+    const w = sent.find((s) => s.json.kind === 'wheel').json.body;
+    assert.deepEqual(Object.keys(w).sort(), ['dx', 'dy', 'motion_seq', 'u', 'v']);
+  });
+
+  it('sends nothing when no pointer position is known', () => {
+    const { t, sent } = harness();
+    assert.equal(t.button(0, true, null), null);
+    assert.equal(t.scroll(0, 3, null), null);
+    assert.equal(sent.length, 0);
+  });
+
+  it('never sends back/forward buttons', () => {
+    const { t, sent } = harness();
+    assert.equal(t.button(3, true, { u: 0.5, v: 0.5 }), null);
+    assert.equal(t.button(4, true, { u: 0.5, v: 0.5 }), null);
+    assert.equal(sent.some((s) => s.json.kind === 'button'), false);
+  });
+});
+
+describe('wheel units', () => {
+  it('turns DOM deltas into notches, whatever the deltaMode', () => {
+    assert.equal(wheelSteps(100, 0), 1);
+    assert.equal(wheelSteps(-300, 0), -3);
+    assert.equal(wheelSteps(3, 1), 1);
+    assert.equal(wheelSteps(1, 2), 10);
+    assert.equal(wheelSteps(Infinity, 0), 0);
+  });
+
+  it('never exceeds what the companion decodes (+/-10)', () => {
+    assert.equal(wheelSteps(100000, 0), 10);
+    assert.equal(wheelSteps(-100000, 0), -10);
+    const { t, sent } = harness();
+    t.scroll(0, 5000, { u: 0.5, v: 0.5 });
+    assert.equal(sent.find((s) => s.json.kind === 'wheel').json.body.dy, 10);
   });
 });

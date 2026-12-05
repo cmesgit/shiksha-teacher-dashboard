@@ -44,6 +44,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
   const [error, setError] = useState(null);
 
   const versions = useRef(new Map());
+  const grantCache = useRef(new Map());
   const socketRef = useRef(null);
   const closedRef = useRef(false);
   const backoffRef = useRef(RECONNECT_MIN_MS);
@@ -72,9 +73,39 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
     if (!target) return null;
     try {
       const data = await collaboration.getSnapshot(target);
+      // The server's snapshot is the contract's compact shape: hosts are
+      // {host_binding_id, owner:{user_id,display_name}, ready} and grants carry
+      // no controller/target. The UI reads {id, owner:{id,name}, state} and
+      // grant.controller/target.user_id, so normalise here, once.
+      const hosts = (data?.host_bindings || []).map((h) => ({
+        ...h,
+        id: h.id ?? h.host_binding_id,
+        state: h.state ?? (h.ready ? "ready" : "pending"),
+        owner: h.owner && {
+          ...h.owner,
+          id: h.owner.id ?? h.owner.user_id,
+          name: h.owner.name ?? h.owner.display_name,
+        },
+      }));
+      // Live grants are fetched in full (cached per id@version) because the
+      // snapshot omits who the parties are; settled ones need no detail.
+      const LIVE = ["requested", "approved", "active", "paused"];
+      const grants = await Promise.all((data?.grants || []).map(async (g) => {
+        if (g.controller || g.target || !LIVE.includes(g.state)) return g;
+        const key = g.id + "@" + g.version;
+        if (grantCache.current.has(key)) return grantCache.current.get(key);
+        try {
+          const full = await collaboration.getGrant(g.id);
+          const merged = { ...g, ...(full?.grant || full) };
+          grantCache.current.set(key, merged);
+          return merged;
+        } catch {
+          return g;
+        }
+      }));
       setSnapshot({
-        host_bindings: data?.host_bindings || [],
-        grants: data?.grants || [],
+        host_bindings: hosts,
+        grants,
         transfers: data?.transfers || [],
       });
       setAvailable(true);
@@ -87,6 +118,12 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
   }, [bindingId, handle]);
 
   /* ── binding lifecycle ────────────────────────────────────────────── */
+
+  // `refresh` depends on `bindingId`, and the effect below sets it. Listing
+  // `refresh` as an effect dependency made every successful bind tear the
+  // binding down and recreate it, forever. Read it through a ref instead.
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
 
   useEffect(() => {
     if (!enabled || !session?.id || !participantSid) return undefined;
@@ -108,7 +145,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
         localId = created?.binding_id || null;
         setBindingId(localId);
         setAvailable(true);
-        await refresh(localId);
+        await refreshRef.current(localId);
 
         heartbeat = setInterval(() => {
           collaboration.heartbeatBinding(localId, participantSid).catch((err) => {
@@ -123,7 +160,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
           });
         }, HEARTBEAT_MS);
 
-        poll = setInterval(() => { refresh(localId); }, SNAPSHOT_MS);
+        poll = setInterval(() => { refreshRef.current(localId); }, SNAPSHOT_MS);
       } catch (err) {
         handle(err);
       }
@@ -138,7 +175,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
       if (localId) collaboration.deleteBinding(localId).catch(() => {});
       setBindingId(null);
     };
-  }, [enabled, session?.kind, session?.id, participantSid, refresh, handle]);
+  }, [enabled, session?.kind, session?.id, participantSid, handle]);
 
   /* ── notification socket ──────────────────────────────────────────── */
 

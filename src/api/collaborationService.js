@@ -43,7 +43,10 @@
  * this changes no behaviour in the dashboards. */
 import api from "./apiClient";
 
-const BASE = "/api/sessions/collaboration/v1";
+// Relative to the axios instance's baseURL, which is API_URL and already ends
+// in "/api" (config/urls.js). A leading "/api" here sent every call to
+// /api/api/sessions/... and 404ed; groupSessionService uses the same form.
+const BASE = "/sessions/collaboration/v1";
 
 /* ── errors ─────────────────────────────────────────────────────────── */
 

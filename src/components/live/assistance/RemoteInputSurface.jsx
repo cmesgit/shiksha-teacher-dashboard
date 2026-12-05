@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  InputTransport, TOPIC_STATUS,
+  InputTransport, TOPIC_STATUS, wheelSteps,
 } from "../../../collaboration/inputTransport.js";
 import { contentBox, toNormalised } from "../../../collaboration/coordinates.js";
 
@@ -160,7 +160,9 @@ export default function RemoteInputSurface({
   const onWheel = useCallback((e) => {
     if (!engaged || !capabilities.has("pointer.scroll")) return;
     e.preventDefault();
-    transportRef.current?.scroll(e.deltaX, e.deltaY, pointAt(e));
+    transportRef.current?.scroll(
+      wheelSteps(e.deltaX, e.deltaMode), wheelSteps(e.deltaY, e.deltaMode), pointAt(e),
+    );
   }, [engaged, capabilities, pointAt]);
 
   /* ── Keyboard ───────────────────────────────────────────────────────── */
