@@ -11,6 +11,7 @@ export default function PrivateSessionAvailability() {
   const { pathname } = useLocation();
   const [availability, setAvailability] = useState({});
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -22,6 +23,7 @@ export default function PrivateSessionAvailability() {
 
   const toggle = (day, slot) => {
     setSaved(false);
+    setSaveError("");
     setAvailability((prev) => {
       const current = prev[day] || [];
       const updated = current.includes(slot)
@@ -34,7 +36,14 @@ export default function PrivateSessionAvailability() {
   const isSelected = (day, slot) => (availability[day] || []).includes(slot);
 
   const handleSave = async () => {
-    await privateSession.saveAvailability(availability);
+    setSaveError("");
+    try {
+      await privateSession.saveAvailability(availability);
+    } catch {
+      setSaved(false);
+      setSaveError("Couldn't save your availability. Please try again later.");
+      return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   };
@@ -113,6 +122,11 @@ export default function PrivateSessionAvailability() {
           {saved && (
             <span className="tps__availSavedMsg">
               <NavIcon name="check" size={14} color="var(--success)" /> Availability saved successfully!
+            </span>
+          )}
+          {saveError && (
+            <span className="tps__availSavedMsg tps__availSavedMsg--error" role="alert">
+              {saveError}
             </span>
           )}
           <button className="tps__availSaveBtn" onClick={handleSave} data-tour="private-availability.save">Save Availability</button>

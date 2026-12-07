@@ -138,6 +138,7 @@
 
 .tps__availActions { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
 .tps__availSavedMsg { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--success); }
+.tps__availSavedMsg--error { color: var(--danger); }
 .tps__availSaveBtn {
   border: none;
   background: var(--action, var(--primary));
