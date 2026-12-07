@@ -66,7 +66,7 @@ export default function PrivateSessionAvailability() {
           <div className="tps__availBannerIcon"><NavIcon name="cal" size={24} color="var(--primary)" /></div>
           <div className="tps__availBannerText">
             <strong>Set your weekly availability</strong>
-            <p>Students will only be able to request sessions during the time slots you select below. You can change this anytime.</p>
+            <p>Students will only be able to request sessions during the hours you select below (each box is one hour). Leave everything unselected to accept requests at any time. You can change this anytime.</p>
           </div>
           <div className="tps__availBannerCount">
             <span className="tps__availCountNum">{totalSlots}</span>
