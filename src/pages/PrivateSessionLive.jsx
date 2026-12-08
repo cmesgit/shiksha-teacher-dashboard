@@ -4,6 +4,8 @@ import { LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react";
 import privateSessionService from "../api/privateSessionService";
 import TeacherPrivateClassroomUI from "../components/live/TeacherPrivateClassroomUI";
 import ReconnectingBanner from "../components/live/ReconnectingBanner";
+import MediaDeviceNotice from "../components/live/MediaDeviceNotice";
+import { isMediaDeviceError, mediaDeviceNotice } from "../components/live/mediaDeviceError";
 import ReviewModal from "../components/live/ReviewModal";
 import "../styles/privateSessions.css";
 import { roomOptions } from "../components/live/roomOptions";
@@ -46,6 +48,7 @@ export default function PrivateSessionLive() {
   const [, setSessionData] = useState(null);
   const [livekitData, setLivekitData] = useState(null);
   const [error, setError] = useState(null);
+  const [mediaNotice, setMediaNotice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pendingLeave, setPendingLeave] = useState(null); // "leave" | "end" | null
 
@@ -187,8 +190,13 @@ export default function PrivateSessionLive() {
         audio={true}
         style={liveKitWrap}
         onDisconnected={handleControlBarLeave}
-        onError={(err) => setError(err?.message || "Lost connection to the private session.")}
+        onError={(err) => {
+          // A denied/missing mic is not a lost session: keep the room, tell the person.
+          if (isMediaDeviceError(err)) { setMediaNotice(mediaDeviceNotice(err)); return; }
+          setError(err?.message || "Lost connection to the private session.");
+        }}
       >
+        <MediaDeviceNotice message={mediaNotice} onDismiss={() => setMediaNotice(null)} />
         <ReconnectingBanner />
         <TeacherPrivateClassroomUI
           role="PRESENTER"

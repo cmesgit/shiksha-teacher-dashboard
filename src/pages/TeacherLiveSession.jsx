@@ -5,6 +5,8 @@ import toast from "react-hot-toast";
 import api from "../api/apiClient";
 import ClassroomUI from "../components/live/ClassroomUI";
 import ReconnectingBanner from "../components/live/ReconnectingBanner";
+import MediaDeviceNotice from "../components/live/MediaDeviceNotice";
+import { isMediaDeviceError, mediaDeviceNotice } from "../components/live/mediaDeviceError";
 import ReviewModal from "../components/live/ReviewModal";
 import { roomOptions } from "../components/live/roomOptions";
 
@@ -55,6 +57,7 @@ export default function TeacherLiveSession() {
   const [sessionData, setSessionData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [mediaNotice, setMediaNotice] = useState(null);
   const [showReview, setShowReview] = useState(false);
   const [ending, setEnding] = useState(false);
   const joiningRef = useRef(false);
@@ -182,8 +185,13 @@ export default function TeacherLiveSession() {
         video={false}
         audio
         style={liveKitWrap}
-        onError={(err) => setError(err?.message || "Lost connection to the session.")}
+        onError={(err) => {
+          // A denied/missing mic is not a lost session: keep the room, tell the person.
+          if (isMediaDeviceError(err)) { setMediaNotice(mediaDeviceNotice(err)); return; }
+          setError(err?.message || "Lost connection to the session.");
+        }}
       >
+        <MediaDeviceNotice message={mediaNotice} onDismiss={() => setMediaNotice(null)} />
         <ReconnectingBanner />
         <ClassroomUI
           role={sessionData.role}
