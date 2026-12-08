@@ -174,7 +174,13 @@ export function AssistanceProvider({
    * Server side specifically. A local-only mute would still let the request
    * reach the host's tab, and anything that reaches the tab can be made to
    * render. The host binding is the authority; this is a view of it. */
-  const allowRequests = derived.myHostBinding?.allow_requests !== false;
+  /* 🔴 Off unless the server says on. The server creates a host binding with
+   * `allow_requests: false` — sharing a screen is not offering it for control, and the owner
+   * enables assistance as a separate step (api-contracts.md: "default false until owner
+   * enables assistance"). This used to read `!== false`, i.e. "allowed unless told otherwise",
+   * the opposite of the server for a missing field, and the owner's switch was an inverted
+   * pre-ticked "Stop people asking" box. Both now agree: off by default, an explicit opt-in. */
+  const allowRequests = derived.myHostBinding?.allow_requests === true;
 
   const setAllowRequests = useCallback((allow) => {
     const id = derived.myHostBinding?.id;
