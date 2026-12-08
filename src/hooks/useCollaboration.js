@@ -256,31 +256,42 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
 
   /* ── actions ──────────────────────────────────────────────────────── */
 
+  // 🔴 A refused action is information, not just an error. 409/410 mean
+  // the grant is not what this page thinks it is (it expired, was stopped
+  // elsewhere, or moved on), and the page keeps offering buttons for it until
+  // it learns that. Before this, only a *successful* action refetched, so an
+  // expired request's Allow/Deny returned 410 and the dialog stayed up.
+  const fail = (err) => {
+    const e = handle(err);
+    if (e && (e.status === 409 || e.status === 410)) refresh();
+    throw e;
+  };
+
   const actions = useMemo(() => ({
     requestControl: (hostBindingId, capabilities) =>
       collaboration.requestControl(bindingId, hostBindingId, capabilities)
         .then((g) => { refresh(); return g; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     respond: (grantId, allow, capabilities, expectedVersion) =>
       collaboration.decideGrant(grantId, allow, capabilities, expectedVersion)
         .then((g) => { refresh(); return g; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     pause: (grantId, expectedVersion) =>
       collaboration.pauseGrant(grantId, expectedVersion)
         .then((g) => { refresh(); return g; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     stop: (grantId, expectedVersion, reason = "user_stop") =>
       collaboration.terminateGrant(grantId, reason, expectedVersion)
         .then((g) => { refresh(); return g; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     setAllowRequests: (hostBindingId, allow) =>
       collaboration.setAllowRequests(hostBindingId, allow)
         .then((r) => { refresh(); return r; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     refresh,
   }), [bindingId, refresh, handle]);
