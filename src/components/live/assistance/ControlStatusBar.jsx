@@ -22,17 +22,16 @@ import React, { useCallback, useState } from "react";
 
 import { useAssistance } from "./AssistanceProvider";
 
-/* Pause and Resume are not offered, because the companion cannot honour them.
+/* Pause and Resume are offered: the companion holds a paused grant (55 s; the server holds
+ * it 60 s) and Resume goes through the same native physical dialog as the first approval,
+ * under a new epoch. Pause stops input at once; Resume only records an intent, and nothing
+ * is injected until the owner answers the dialog on their own computer.
  *
- * The companion has no resume: its core states that a pause ends the epoch and coming
- * back is a fresh activation. The server still has a `paused` state and a resume-intent
- * route, but a browser pause makes the companion's next lease renewal answer
- * `409 not_active`, and the companion then ends the grant (reported as an owner stop).
- * A Pause button therefore behaves as Stop, and a Resume button can never succeed.
- * Offering either would promise the owner something that does not happen. Flip this
- * when the companion implements resume (device `resume` call, native re-approval, a
- * fresh epoch); the rest of this bar already handles the paused state. */
-export const PAUSE_SUPPORTED = false;
+ * Verified on real Windows with the real native dialogs on 2026-12-07/08 (all ten rows of
+ * WINDOWS-GUIDE-RESUME.md; docs/architecture/shiksha-remote/evidence/resume-windows-2026-12-07.md).
+ * Earlier this was `false` because the companion ended a paused grant as an owner stop.
+ * Set it back to `false` to hide both buttons; the rest of this bar handles the paused state. */
+export const PAUSE_SUPPORTED = true;
 
 export function StatusBar({
   grant, role, onStop, onPause, onResumeIntent, busy = false,
