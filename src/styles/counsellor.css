@@ -164,3 +164,14 @@
   .co-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .co-today-grid { grid-template-columns: 1fr }
 }
+
+/* ── case messages (D2) — tokens only ── */
+.co-msgs { display: flex; flex-direction: column; gap: 8px }
+.co-msgs-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto }
+.co-msg { align-self: flex-start; max-width: 85%; background: var(--surface-muted); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px 11px }
+.co-msg--mine { align-self: flex-end; background: var(--surface); border-color: var(--border-strong) }
+.co-msg-body { font-size: var(--fs-body); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere }
+.co-msg-meta { font-size: var(--fs-meta); color: var(--ink-muted); margin-top: 3px }
+.co-msgs-compose { display: flex; gap: 8px; align-items: flex-end }
+.co-msgs-compose .co-textarea { min-height: 44px }
+.co-presence { font-size: var(--fs-small); color: var(--ink-muted); margin: 0 0 10px }
