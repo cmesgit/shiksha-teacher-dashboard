@@ -95,6 +95,7 @@ import CounselorToday from "../pages/counsellor/CounselorToday";
 import CounselorHistory from "../pages/counsellor/CounselorHistory";
 import CounselorNotes from "../pages/counsellor/CounselorNotes";
 import CounselorNotifications from "../pages/counsellor/CounselorNotifications";
+import CounselorRoomPage from "../pages/counsellor/CounselorRoomPage";
 
 import { LOGIN_URL } from "../config/urls";
 
@@ -160,6 +161,8 @@ export default function TeacherRoutes() {
       <Route path="/teacher/group-session/live/:id" element={<ProtectedTeacherRoute><RequireTrack track="academy"><GroupSessionLive /></RequireTrack></ProtectedTeacherRoute>} />
       {/* Skill-dev 1-on-1 LiveKit room (separate from Academy private sessions) */}
       <Route path="/teacher/skill-session/live/:id" element={<ProtectedTeacherRoute><RequireTrack track="skill"><SkillSessionLive /></RequireTrack></ProtectedTeacherRoute>} />
+      {/* Counselling room: full-screen, gated like the console (a pure counsellor has no teacher context). */}
+      <Route path="/teacher/counsellor/room/:id" element={<ProtectedCounsellorRoute><CounselorRoomPage /></ProtectedCounsellorRoute>} />
 
       {/* ── Skill Dev / Expert — SkillDevLayout ── */}
       <Route
