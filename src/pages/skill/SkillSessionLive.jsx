@@ -24,7 +24,10 @@ import { LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react";
 import api from "../../shared/apiClient";
 import TeacherPrivateClassroomUI from "../../components/live/TeacherPrivateClassroomUI";
 import ReconnectingBanner from "../../components/live/ReconnectingBanner";
+import MediaDeviceNotice from "../../components/live/MediaDeviceNotice";
+import { isMediaDeviceError, mediaDeviceNotice } from "../../components/live/mediaDeviceError";
 import "../../styles/privateSessions.css";
+import { roomOptions } from "../../components/live/roomOptions";
 
 const fullscreenWrap = {
   width: "100vw",
@@ -64,6 +67,7 @@ export default function SkillSessionLive() {
 
   const [livekitData, setLivekitData] = useState(null);
   const [error, setError] = useState(null);
+  const [mediaNotice, setMediaNotice] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -132,6 +136,7 @@ export default function SkillSessionLive() {
   return (
     <div style={fullscreenWrap}>
       <LiveKitRoom
+        options={roomOptions}
         serverUrl={livekitData.ws_url || livekitData.livekit_url}
         token={livekitData.token}
         connect={true}
@@ -139,8 +144,13 @@ export default function SkillSessionLive() {
         audio={true}
         style={liveKitWrap}
         onDisconnected={goBack}
-        onError={(err) => setError(err?.message || "Lost connection to the skill session.")}
+        onError={(err) => {
+          // A denied/missing mic is not a lost session: keep the room, tell the person.
+          if (isMediaDeviceError(err)) { setMediaNotice(mediaDeviceNotice(err)); return; }
+          setError(err?.message || "Lost connection to the skill session.");
+        }}
       >
+        <MediaDeviceNotice message={mediaNotice} onDismiss={() => setMediaNotice(null)} />
         <ReconnectingBanner />
         <TeacherPrivateClassroomUI role="PRESENTER" sessionId={id} onLeave={goBack} />
         <RoomAudioRenderer />

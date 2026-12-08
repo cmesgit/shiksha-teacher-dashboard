@@ -149,10 +149,12 @@ function metaLine(row) {
 
 export default function MyResources() {
   const navigate = useNavigate();
-  const { classes, loading: classesLoading } = useTeacherClasses();
+  const { classes, loading: classesLoading, error: classesError, reload: reloadClasses } = useTeacherClasses();
 
   const [typeFilter, setTypeFilter] = useState("");
+  const [courseFilter, setCourseFilter] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("");
+  const [batchFilter, setBatchFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [mineOnly, setMineOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -162,6 +164,7 @@ export default function MyResources() {
   const [rows, setRows] = useState([]);
   const [count, setCount] = useState(0);
   const [totals, setTotals] = useState({});
+  const [batches, setBatches] = useState([]);
   const [truncated, setTruncated] = useState(false);
   const [page, setPage] = useState(0);
 
@@ -192,7 +195,18 @@ export default function MyResources() {
   }, []);
 
   const chooseType = applyFilter(setTypeFilter);
-  const chooseSubject = applyFilter(setSubjectFilter);
+  const chooseCourse = (value) => {
+    setCourseFilter(value);
+    setSubjectFilter("");
+    setBatchFilter("");
+    setPage(0);
+  };
+  const chooseSubject = (value) => {
+    setSubjectFilter(value);
+    setBatchFilter("");
+    setPage(0);
+  };
+  const chooseBatch = applyFilter(setBatchFilter);
   const chooseStatus = applyFilter(setStatusFilter);
   const chooseMine = applyFilter(setMineOnly);
 
@@ -209,7 +223,9 @@ export default function MyResources() {
     try {
       const params = { limit: PAGE_SIZE, offset: page * PAGE_SIZE };
       if (typeFilter) params.type = typeFilter;
+      if (courseFilter) params.course_id = courseFilter;
       if (subjectFilter) params.subject_id = subjectFilter;
+      if (batchFilter) params.batch_id = batchFilter;
       if (statusFilter) params.status = statusFilter;
       if (mineOnly) params.mine = "true";
       if (query) params.q = query;
@@ -220,6 +236,7 @@ export default function MyResources() {
       setRows(Array.isArray(data?.results) ? data.results : []);
       setCount(data?.count || 0);
       setTotals(data?.totals || {});
+      setBatches(Array.isArray(data?.batches) ? data.batches : []);
       setTruncated(Boolean(data?.truncated));
     } catch (err) {
       if (ticket !== requestRef.current) return;
@@ -231,7 +248,7 @@ export default function MyResources() {
     } finally {
       if (ticket === requestRef.current) setLoading(false);
     }
-  }, [page, typeFilter, subjectFilter, statusFilter, mineOnly, query]);
+  }, [page, typeFilter, courseFilter, subjectFilter, batchFilter, statusFilter, mineOnly, query]);
 
   useEffect(() => {
     load();
@@ -321,17 +338,34 @@ export default function MyResources() {
     [classes]
   );
 
+  const courses = useMemo(() => {
+    const byId = new Map();
+    subjects.forEach((item) => {
+        if (item.courseId && !byId.has(String(item.courseId))) byId.set(String(item.courseId), item);
+      });
+    return [...byId.values()].sort((a, b) =>
+      `${a.courseTitle} ${a.board}`.localeCompare(`${b.courseTitle} ${b.board}`));
+  }, [subjects]);
+  const visibleSubjects = subjects.filter((item) =>
+    (!courseFilter || String(item.courseId) === courseFilter));
+  const visibleBatches = batches.filter((batch) =>
+    (!courseFilter || String(batch.course_id) === courseFilter) &&
+    (!subjectFilter || visibleSubjects.some((item) =>
+      String(item.subjectId) === subjectFilter && String(item.courseId) === String(batch.course_id))));
+
   const grandTotal = useMemo(
     () => TYPES.reduce((sum, t) => sum + (totals[t.key] || 0), 0),
     [totals]
   );
 
   const hasFilters =
-    Boolean(typeFilter || subjectFilter || statusFilter || query) || mineOnly;
+    Boolean(typeFilter || courseFilter || subjectFilter || batchFilter || statusFilter || query) || mineOnly;
 
   const clearFilters = () => {
     setTypeFilter("");
+    setCourseFilter("");
     setSubjectFilter("");
+    setBatchFilter("");
     setStatusFilter("");
     setMineOnly(false);
     setSearch("");
@@ -357,6 +391,33 @@ export default function MyResources() {
           <h1 className="ac-head__title">My Resources</h1>
           <p className="ac-head__sub">{subCopy}</p>
         </div>
+      </div>
+
+      <div className="mres-create">
+        <div className="mres-create__heading">
+          <strong>Add content</strong>
+          <span>Choose your class and subject. Board is filled in from the class.</span>
+        </div>
+        <select className="ac-select" value={courseFilter} aria-label="Choose class"
+          onChange={(e) => chooseCourse(e.target.value)}>
+          <option value="">Choose class</option>
+          {courses.map((course) => <option key={course.courseId} value={course.courseId}>
+            {[course.courseTitle, course.board].filter(Boolean).join(" · ")}
+          </option>)}
+        </select>
+        <select className="ac-select" value={subjectFilter} aria-label="Choose subject"
+          onChange={(e) => chooseSubject(e.target.value)}>
+          <option value="">Choose subject</option>
+          {visibleSubjects.map((s) => <option key={s.subjectId} value={s.subjectId}>
+            {s.subjectName}{!courseFilter ? ` · ${s.courseTitle}${s.board ? ` · ${s.board}` : ""}` : ""}
+          </option>)}
+        </select>
+        <button type="button" className="ac-btn" disabled={!subjectFilter}
+          onClick={() => navigate(`/teacher/classes/${subjectFilter}/study-materials/upload`)}>Upload material</button>
+        <button type="button" className="ac-btn" disabled={!subjectFilter}
+          onClick={() => navigate(`/teacher/classes/${subjectFilter}/assignments/create`)}>New assignment</button>
+        <button type="button" className="ac-btn" disabled={!subjectFilter}
+          onClick={() => navigate(`/teacher/quizzes/create/${subjectFilter}`)}>Build quiz</button>
       </div>
 
       {/* Type chips. Counts come from `totals`, which the server computes
@@ -394,18 +455,16 @@ export default function MyResources() {
           onChange={(e) => setSearch(e.target.value)}
         />
 
-        <select
-          className="ac-select"
-          value={subjectFilter}
-          aria-label="Filter by class"
-          onChange={(e) => chooseSubject(e.target.value)}
-        >
-          <option value="">All classes</option>
-          {subjects.map((s) => (
-            <option key={s.subjectId} value={s.subjectId}>
-              {[s.subjectName, s.courseTitle].filter(Boolean).join(" · ")}
-            </option>
-          ))}
+        <details className="mres-moreFilters" defaultOpen={Boolean(batchFilter || statusFilter || mineOnly)}>
+          <summary>More filters</summary>
+          <div className="mres-moreFilters__fields">
+        <select className="ac-select" value={batchFilter} aria-label="Filter by batch"
+          onChange={(e) => chooseBatch(e.target.value)}>
+          <option value="">All batches</option>
+          <option value="none">Course-wide only</option>
+          {visibleBatches.map((batch) => <option key={batch.id} value={batch.id}>
+            {[batch.name, batch.course_title, batch.board_name].filter(Boolean).join(" · ")}
+          </option>)}
         </select>
 
         <select
@@ -439,9 +498,13 @@ export default function MyResources() {
             Only mine
           </button>
         </div>
+          </div>
+        </details>
       </div>
 
-      {error ? (
+      {classesError ? (
+        <ErrorState message={classesError} onRetry={reloadClasses} />
+      ) : error ? (
         <ErrorState message={error} onRetry={load} />
       ) : loading && rows.length === 0 ? (
         <LoadingState label="Loading your resources" />
@@ -476,7 +539,7 @@ export default function MyResources() {
             {rows.map((row) => {
               const type = TYPE_BY_KEY[row.type];
               const status = STATUS[row.status] || STATUS.draft;
-              const where = [row.subject_name, row.course_title]
+              const where = [row.subject_name, row.course_title, row.board_name]
                 .filter(Boolean)
                 .join(" · ");
               return (

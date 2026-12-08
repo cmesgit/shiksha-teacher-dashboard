@@ -322,3 +322,68 @@
 @media (prefers-reduced-motion: reduce) {
   .sa-dialog { transition: none; }
 }
+
+/* ── RC-015: the input capture surface ──────────────────────────────────
+ * Engaging is a deliberate act and must LOOK like one: a controller has to
+ * be able to tell at a glance whether their keystrokes are going to their own
+ * browser or to someone else's computer. Status is never colour-only — the
+ * outline changes weight and the hint text appears/disappears — because that
+ * distinction matters too much to lose to a colour-vision difference or a
+ * dark room.
+ */
+.sa-input-surface {
+  position: relative;
+  display: block;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  cursor: pointer;
+}
+
+.sa-input-surface:focus-visible {
+  outline-color: currentColor;
+}
+
+.sa-input-surface.is-engaged {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+  cursor: none; /* the remote cursor is the real one while engaged */
+}
+
+.sa-input-hint {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-end: 0.75rem;
+  transform: translateX(-50%);
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sa-input-surface,
+  .sa-input-hint { transition: none; }
+}
+
+/* ── OD-01 admit-time disclosure ────────────────────────────────────────
+ * Shown in the join-requests list before a host admits anyone. It must read
+ * as a caution the host has to take in, not as decorative helper text — but
+ * it must not look like an error either, because nothing has gone wrong.
+ * Colour is deliberately not the only signal: it is a bordered block with its
+ * own background, so it still reads as set-apart in high contrast or
+ * greyscale.
+ */
+.sa-admit-disclosure {
+  text-align: left;
+  line-height: 1.5;
+  margin: 0 0 0.75rem;
+  padding: 10px 12px;
+  border: 1px solid #d9a441;
+  border-radius: 8px;
+  background: #fff6e5;
+  color: #3d2f10;
+}

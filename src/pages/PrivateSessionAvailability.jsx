@@ -11,6 +11,7 @@ export default function PrivateSessionAvailability() {
   const { pathname } = useLocation();
   const [availability, setAvailability] = useState({});
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -36,16 +37,26 @@ export default function PrivateSessionAvailability() {
   const isSelected = (day, slot) => (availability[day] || []).includes(slot);
 
   const handleSave = async () => {
+    // "Availability saved successfully!" used to render unconditionally,
+    // on an un-awaited result from a call that swallowed its own failure.
+    // The endpoint it posted to did not exist, so the banner was never
+    // telling the truth. Only claim success when the request succeeded.
+    if (saving) return;
+    setSaving(true);
     setSaveError("");
     try {
       await privateSession.saveAvailability(availability);
-    } catch {
-      setSaved(false);
-      setSaveError("Couldn't save your availability. Please try again later.");
-      return;
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err) {
+      setSaveError(
+        err?.response?.data?.detail ||
+        err?.response?.data?.error ||
+        "Could not save your availability. Please try again."
+      );
+    } finally {
+      setSaving(false);
     }
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
   };
 
   const totalSlots = Object.values(availability).reduce((acc, slots) => acc + slots.length, 0);
@@ -125,11 +136,18 @@ export default function PrivateSessionAvailability() {
             </span>
           )}
           {saveError && (
-            <span className="tps__availSavedMsg tps__availSavedMsg--error" role="alert">
+            <span className="tps__availSavedMsg" role="alert" style={{ color: "var(--danger)" }}>
               {saveError}
             </span>
           )}
-          <button className="tps__availSaveBtn" onClick={handleSave} data-tour="private-availability.save">Save Availability</button>
+          <button
+            className="tps__availSaveBtn"
+            onClick={handleSave}
+            disabled={saving}
+            data-tour="private-availability.save"
+          >
+            {saving ? "Saving…" : "Save Availability"}
+          </button>
         </div>
       </div>
     </div>

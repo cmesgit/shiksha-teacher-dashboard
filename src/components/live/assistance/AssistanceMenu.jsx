@@ -75,7 +75,9 @@ export function AssistanceMenu({ canUseAssistance = true }) {
             * not the same as control being allowed. Collapsing these is how
             * someone ends up believing they consented to one thing when they
             * consented to the other. */}
-          Display shared; control not allowed yet
+          {allowRequests
+            ? "Display shared; people can ask to control it"
+            : "Display shared; control not allowed yet"}
         </span>
       ) : null}
 
@@ -83,11 +85,11 @@ export function AssistanceMenu({ canUseAssistance = true }) {
         <label className="sa-mute">
           <input
             type="checkbox"
-            checked={!allowRequests}
+            checked={allowRequests}
             disabled={busy}
-            onChange={(e) => setAllowRequests(!e.target.checked)}
+            onChange={(e) => setAllowRequests(e.target.checked)}
           />
-          <span>Stop people asking to control my computer in this meeting</span>
+          <span>Let people in this meeting ask to control my computer</span>
         </label>
       ) : null}
 

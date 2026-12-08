@@ -28,12 +28,15 @@ import { FiUploadCloud, FiCheckCircle, FiFile, FiX } from "react-icons/fi";
 import toast from "react-hot-toast";
 import api from "../api/apiClient";
 import ChapterTagPicker from "../components/ChapterTagPicker";
+import { useTeacherClasses } from "../contexts/TeacherClassesContext";
 import { EMPTY_CHAPTER_VALUE, toChapterPayload } from "../utils/chapterTagPicker";
 import "../styles/upload-material.css";
 
 export default function UploadMaterial() {
   const navigate = useNavigate();
   const { subjectId } = useParams();
+  const { classes } = useTeacherClasses();
+  const destination = classes.find((item) => String(item.subjectId) === String(subjectId));
 
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
@@ -63,7 +66,7 @@ export default function UploadMaterial() {
     if (!subjectId) return;
     // The chapter fetch that used to live here is gone — ChapterTagPicker
     // owns that request now, and running both meant two identical GETs.
-    api.get(`/courses/subjects/${subjectId}/batches/`)
+    api.get(`/assignments/teacher/subject/${subjectId}/batches/`)
       .then((res) => setBatches(res.data || []))
       .catch(() => setBatches([]));
   }, [subjectId]);
@@ -75,7 +78,8 @@ export default function UploadMaterial() {
     e.target.value = "";
 
     for (const file of selected) {
-      const item = { file, name: file.name, progress: 0, size: file.size, status: "uploading", id: null };
+      const key = crypto.randomUUID();
+      const item = { key, file, name: file.name, progress: 0, size: file.size, status: "uploading", id: null };
       setFileItems((prev) => [...prev, item]);
 
       const formData = new FormData();
@@ -84,21 +88,21 @@ export default function UploadMaterial() {
       try {
         const res = await api.post(`/materials/files/upload/`, formData, {
           onUploadProgress: (evt) => {
-            const percent = Math.round((evt.loaded * 100) / evt.total);
-            setFileItems((prev) => prev.map((f) => (f.name === file.name ? { ...f, progress: percent } : f)));
+            const percent = evt.total ? Math.round((evt.loaded * 100) / evt.total) : 0;
+            setFileItems((prev) => prev.map((f) => (f.key === key ? { ...f, progress: percent } : f)));
           },
         });
         setFileItems((prev) =>
-          prev.map((f) => (f.name === file.name ? { ...f, progress: 100, status: "done", id: res.data.id } : f))
+          prev.map((f) => (f.key === key ? { ...f, progress: 100, status: "done", id: res.data.id } : f))
         );
       } catch {
         toast.error(`Couldn't upload ${file.name}.`);
-        setFileItems((prev) => prev.filter((f) => f.name !== file.name));
+        setFileItems((prev) => prev.filter((f) => f.key !== key));
       }
     }
   };
 
-  const handleRemoveFile = (name) => setFileItems((prev) => prev.filter((f) => f.name !== name));
+  const handleRemoveFile = (key) => setFileItems((prev) => prev.filter((f) => f.key !== key));
 
   const handleUpload = async () => {
     if (!title.trim()) return toast.error("Enter a title.");
@@ -163,7 +167,11 @@ export default function UploadMaterial() {
       </button>
 
       <h1 className="um-pageTitle">Upload study material</h1>
-      <p className="um-pageSub">Give it a title and attach the file. It'll be shared with the selected batch right away.</p>
+      <p className="um-pageSub">Give it a title and attach the file. Uploading makes it visible to students immediately.</p>
+
+      {destination && <p className="um-destination">
+        {destination.courseTitle}{destination.board ? ` · ${destination.board}` : ""} · {destination.subjectName}
+      </p>}
 
       <div className="um-card">
         <div className="um-field">
@@ -178,13 +186,14 @@ export default function UploadMaterial() {
         </div>
 
         <div className="um-field">
-          <label className="um-label">Batch</label>
-          <select className="um-input" value={batchId} onChange={(e) => setBatchId(e.target.value)}>
+          <label className="um-label" htmlFor="material-batch">Students who can see this</label>
+          <select id="material-batch" className="um-input" value={batchId} onChange={(e) => setBatchId(e.target.value)}>
             <option value="">All batches</option>
             {batches.map((b) => (
               <option key={b.id} value={b.id}>{b.name}</option>
             ))}
           </select>
+          <span className="um-hint">Choose a batch for a batch-specific handout. All batches shares it across this class.</span>
         </div>
 
         {/* Chapter tagging — the shared picker. Optional and multiple: zero,
@@ -234,7 +243,7 @@ export default function UploadMaterial() {
           {fileItems.length > 0 && (
             <div className="um-fileList">
               {fileItems.map((item) => (
-                <div key={item.name} className="um-fileRow">
+                <div key={item.key} className="um-fileRow">
                   <FiFile size={15} className="um-fileRow__icon" />
                   <div className="um-fileRow__meta">
                     <span className="um-fileRow__name">{item.name}</span>
@@ -252,7 +261,7 @@ export default function UploadMaterial() {
                       </div>
                     )}
                   </div>
-                  <button type="button" className="um-fileRow__remove" onClick={() => handleRemoveFile(item.name)} aria-label={`Remove ${item.name}`}>
+                  <button type="button" className="um-fileRow__remove" onClick={() => handleRemoveFile(item.key)} aria-label={`Remove ${item.name}`}>
                     <FiX size={14} />
                   </button>
                 </div>
