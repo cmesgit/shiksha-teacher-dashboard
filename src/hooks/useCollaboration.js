@@ -45,6 +45,13 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
 
   const versions = useRef(new Map());
   const grantCache = useRef(new Map());
+  // Requests currently on the wire, by cache key. Without this, N refreshes
+  // started together (socket events, the poll, an action's own refetch) each
+  // missed the not-yet-filled cache and fetched the same grant N times.
+  const grantInflight = useRef(new Map());
+  // Single-flight for the snapshot: one in flight, at most one queued behind it.
+  const snapshotInflight = useRef(null);
+  const snapshotQueued = useRef(null);
   const liveSeen = useRef(new Set());
   const socketRef = useRef(null);
   const closedRef = useRef(false);
@@ -69,7 +76,28 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
 
   /* ── snapshot ─────────────────────────────────────────────────────── */
 
-  const refresh = useCallback(async (id) => {
+  const refresh = useCallback((id) => {
+    // 🔴 Coalesce. A refetch is a *read of current state*, so a request that
+    // arrives while one is already running only needs one more read after it
+    // — not its own concurrent copy. Events never go missing: the queued run
+    // starts after the in-flight one settles, so it sees anything that
+    // changed meanwhile.
+    if (snapshotInflight.current) {
+      snapshotQueued.current = { id };
+      return snapshotInflight.current;
+    }
+    const run = readSnapshot(id).finally(() => {
+      snapshotInflight.current = null;
+      const next = snapshotQueued.current;
+      snapshotQueued.current = null;
+      if (next) refreshRef.current(next.id);
+    });
+    snapshotInflight.current = run;
+    return run;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bindingId, handle]);
+
+  const readSnapshot = async (id) => {
     const target = id || bindingId;
     if (!target) return null;
     try {
@@ -101,11 +129,19 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
         if (g.controller || g.target || !(live || liveSeen.current.has(g.id))) return g;
         const key = g.id + "@" + g.version;
         if (grantCache.current.has(key)) return grantCache.current.get(key);
+        let pending = grantInflight.current.get(key);
+        if (!pending) {
+          pending = collaboration.getGrant(g.id)
+            .then((full) => {
+              const merged = { ...g, ...(full?.grant || full) };
+              grantCache.current.set(key, merged);
+              return merged;
+            })
+            .finally(() => { grantInflight.current.delete(key); });
+          grantInflight.current.set(key, pending);
+        }
         try {
-          const full = await collaboration.getGrant(g.id);
-          const merged = { ...g, ...(full?.grant || full) };
-          grantCache.current.set(key, merged);
-          return merged;
+          return await pending;
         } catch {
           return g;
         }
@@ -122,7 +158,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
       handle(err);
       return null;
     }
-  }, [bindingId, handle]);
+  };
 
   /* ── binding lifecycle ────────────────────────────────────────────── */
 
