@@ -323,7 +323,7 @@ export function AuthProvider({ children }) {
 
   // ── Switch between already-held teaching tracks (no password) ──────────────
   // Moves an in-track teacher between Academy/Skill-Dev without re-confirming the
-  // account password (POST /accounts/context/teacher/track/). Same per-track
+  // PIN (POST /accounts/context/teacher/track/). Same per-track
   // gates as enterTeacherMode.
   const switchTrack = async (track) => {
     try {

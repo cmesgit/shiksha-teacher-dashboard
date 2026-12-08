@@ -164,13 +164,13 @@ const privateSessionService = {
     }
   },
 
+  // Throws on failure. It used to swallow the error and return
+  // {success:false}, which the page never read — so a save the server
+  // rejected (this route 404s: the backend has no Academy availability
+  // endpoint) still showed "Availability saved successfully!".
   async saveAvailability(data) {
-    try {
-      const res = await api.post("/sessions/teacher/availability/", data);
-      return res.data;
-    } catch {
-      return { success: false };
-    }
+    const res = await api.post("/sessions/teacher/availability/", data);
+    return res.data;
   },
 
   // ─────────────────────────────────────────────

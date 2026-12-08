@@ -31,6 +31,11 @@ import "../../styles/teacherGroupSessionLive.css";
 import api from "../../api/apiClient";
 import groupSessionService, { extractApiError } from "../../api/groupSessionService";
 import { useAuth } from "../../contexts/AuthContext";
+/* RC-011 — remote assistance. Generated from shared/; edit the canonical copy
+ * and run `npm run sync:shared`, never these files directly. Every surface
+ * below renders null until the server says the feature exists, so this import
+ * is inert in production today. */
+import "./assistance/assistance.css";
 import soundManager from "../../utils/soundManager";
 import { MdFullscreen, MdFullscreenExit } from "react-icons/md";
 /* RC-011/RC-015 — remote assistance. Generated from shared/; edit the canonical
