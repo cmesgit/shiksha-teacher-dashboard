@@ -824,7 +824,53 @@ function SessionDetailsDialog({
     })),
   ];
 
+  // This invitee's own invite row — drives which response buttons show.
+  const myInvite = userId
+    ? (session.invites || []).find((i) => String(i.userId) === userId)
+    : null;
+  const myInviteStatus = myInvite?.status || null;
+
+  const accept = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const fresh = await groupSessionService.acceptInvite(session.id);
+      onChanged?.(fresh);
+      onClose();
+    } catch (err) {
+      setError(extractApiError(err, "Could not accept this session."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const unaccept = async () => {
+    if (!window.confirm("Tell the host you're no longer attending?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const fresh = await groupSessionService.unacceptInvite(session.id);
+      onChanged?.(fresh);
+      onClose();
+    } catch (err) {
+      setError(extractApiError(err, "Could not update your response."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const decline = async () => {
+    // Decline is irreversible from this side: the backend bumps
+    // decline_count and only the host can bring someone back, via a
+    // re-invite that is allowed exactly once. It sits next to "Back", so a
+    // mis-click used to remove someone permanently with no confirmation.
+    if (
+      !window.confirm(
+        "Decline this session? Only the host can invite you again, and they can only do that once."
+      )
+    ) {
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -934,7 +980,27 @@ function SessionDetailsDialog({
               </button>
             )}
 
-            {!isHost && isScheduled && (
+            {/* Invitee response controls.
+
+                There was no Accept button anywhere in this app — only
+                Decline — while the backend hard-gates joining on an
+                'accepted' invite (`You must accept the invite before you
+                can join the room`). A teacher invited to a student's group
+                session could never get in, and the host's "N accepted"
+                count could only ever read 0. */}
+            {!isHost && isScheduled && myInviteStatus === "pending" && (
+              <button type="button" className="gs-teal-btn" disabled={busy} onClick={accept}>
+                Accept
+              </button>
+            )}
+
+            {!isHost && isScheduled && myInviteStatus === "accepted" && (
+              <button type="button" className="gs-teal-ghost-btn" disabled={busy} onClick={unaccept}>
+                Can't make it
+              </button>
+            )}
+
+            {!isHost && isScheduled && myInviteStatus === "pending" && (
               <button type="button" className="gs-cancel-text-btn" disabled={busy} onClick={decline}>
                 Decline
               </button>

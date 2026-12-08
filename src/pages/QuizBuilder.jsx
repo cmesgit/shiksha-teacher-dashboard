@@ -15,6 +15,7 @@ import {
   IoSend, IoCheckmarkCircle, IoLibraryOutline,
 } from "react-icons/io5";
 import { useAuth } from "../contexts/AuthContext";
+import { useTeacherClasses } from "../contexts/TeacherClassesContext";
 
 // ── T2 type cards (design_handoff_quiz_system/README.md §T2) ──────────────
 // Copy is the spec's, verbatim: the two cards are the only place a teacher is
@@ -121,6 +122,7 @@ export default function QuizBuilder() {
   // Phase 0 put both quiz-v2 flags on the auth context, defaulted false, so a
   // backend that omits `feature_flags` reads as OFF rather than crashing here.
   const { featureFlags } = useAuth();
+  const { classes } = useTeacherClasses();
   const aiEnabled = !!featureFlags?.ai_question_drafting_enabled;
 
   const [quizId, setQuizId] = useState(quizIdParam || null);
@@ -134,11 +136,11 @@ export default function QuizBuilder() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
-  // Batch + chapter (create only — like Assignments, these are ignored by
-  // the update endpoint once the quiz exists, so they're fetched and shown
-  // only until the first save creates the Quiz row).
+  // The create endpoint requires a batch. On edit, assigning with a selected
+  // batch updates student access; leaving it blank preserves the saved scope.
   const [batches, setBatches] = useState([]);
   const [batchId, setBatchId] = useState("");
+  const [currentBatchCount, setCurrentBatchCount] = useState(0);
   // Phase 5a: the old single-select chapter + "Custom" free-text pair is
   // replaced by the shared picker, which owns its own chapter fetch — hence no
   // `chapters` state here any more. Chapters are optional and multiple now, so
@@ -185,6 +187,7 @@ export default function QuizBuilder() {
         setQuizType(res.data.quiz_type || "practice");
         setTimeLimit(res.data.time_limit_minutes || 45);
         setSubjectId(res.data.subject_id);
+        setCurrentBatchCount(res.data.batch_ids?.length || 0);
         setNegativeMarks(String(res.data.negative_marks_per_wrong ?? "0.25"));
         // Reads chapter_tags/no_specific_chapter/chapter_note off the draft.
         // Pre-Phase-3 drafts carry none of those and resolve to the empty
@@ -216,7 +219,7 @@ export default function QuizBuilder() {
         }));
         setQuestions(qs.length ? qs : [blankQuestion()]);
         setSelectedId((qs[0] || questions[0])._id);
-      } catch (err) {
+      } catch {
         if (!cancelled) setError("Failed to load quiz.");
       } finally {
         if (!cancelled) setLoading(false);
@@ -226,11 +229,11 @@ export default function QuizBuilder() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quizIdParam]);
 
-  // Batch + chapter pickers — same rationale as CreateAssignment.jsx's
+  // Batch picker — same rationale as CreateAssignment.jsx's
   // teacher-scoped batch endpoint, with the same 404 fallback for a backend
   // that predates it.
   useEffect(() => {
-    if (quizIdParam || !subjectId) return; // editing an existing quiz — skip
+    if (!subjectId) return;
     let cancelled = false;
     api
       .get(`/assignments/teacher/subject/${subjectId}/batches/`)
@@ -242,7 +245,7 @@ export default function QuizBuilder() {
         if (cancelled) return;
         const list = res.data || [];
         setBatches(list);
-        if (list.length === 1) setBatchId(String(list[0].id));
+        if (!quizIdParam && list.length === 1) setBatchId(String(list[0].id));
       })
       .catch(() => { if (!cancelled) setBatches([]); });
 
@@ -251,6 +254,9 @@ export default function QuizBuilder() {
 
     return () => { cancelled = true; };
   }, [subjectId, quizIdParam]);
+
+  const destination = classes.find((item) => String(item.subjectId) === String(subjectId));
+  const selectedBatch = batches.find((item) => String(item.id) === String(batchId));
 
   const selected = useMemo(
     () => questions.find((q) => q._id === selectedId) || questions[0],
@@ -595,7 +601,7 @@ export default function QuizBuilder() {
           ...(batchId ? { batch_ids: [batchId] } : {}),
         });
         toast.success(
-          "Assigned — it's live for your batches now.",
+          batchId ? `Assigned — live for ${selectedBatch?.name || "the selected batch"}.` : "Assigned — existing batch access kept.",
           { duration: 5000 }
         );
       } else {
@@ -713,24 +719,22 @@ export default function QuizBuilder() {
         onChaptersLoaded={setChapterList}
       />
 
-      {/* Batch — create only; once the quiz exists it is fixed. The chapter
-          controls that used to sit beside it are now the picker above. */}
-      {!quizId && (
-        <div className="qb-toolbar">
-          <select className="qb-select" value={batchId} onChange={(e) => setBatchId(e.target.value)}>
-            <option value="">Select batch</option>
+      <div className="qb-toolbar">
+          <span>{destination ? `${destination.courseTitle}${destination.board ? ` · ${destination.board}` : ""} · ${destination.subjectName}` : "Choose the students who will receive this quiz"}</span>
+          <label htmlFor="quiz-batch">Student access</label>
+          <select id="quiz-batch" className="qb-select" value={batchId} onChange={(e) => setBatchId(e.target.value)}>
+            <option value="">{quizId ? `Keep current access (${currentBatchCount || "all"} ${currentBatchCount === 1 ? "batch" : "batches"})` : "Choose a batch"}</option>
             {batches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name} ({b.code}){b.year ? ` — ${b.year}` : ""}
               </option>
             ))}
           </select>
-        </div>
-      )}
+      </div>
 
       <div className="qb-actions">
         <button className="tk-btn" onClick={addQuestion} data-tour="quiz-builder.add-question">+ Add question</button>
-        <button className="tk-btn tk-btn--ghost" onClick={() => setShowImport(true)}><IoClipboardOutline /> Bulk paste / import</button>
+        <button className="tk-btn tk-btn--ghost" onClick={() => setShowImport(true)}><IoClipboardOutline /> Paste questions</button>
         <button className="tk-btn tk-btn--ghost" onClick={openBank} data-tour="quiz-builder.question-bank"><IoFolderOutline /> Question bank</button>
         {/* The AI entry point is admin-controlled and ships OFF. Gated, never
             removed (non-negotiable #7): when the flag is on, this is the
@@ -755,7 +759,7 @@ export default function QuizBuilder() {
             onClick={() => persist({ assign: true })}
             data-tour="quiz-builder.submit-review"
           >
-            <IoSend /> Assign to my batches
+            <IoSend /> {batchId ? `Assign to ${selectedBatch?.name || "selected batch"}` : "Assign with current access"}
           </button>
         </div>
       </div>
@@ -766,9 +770,8 @@ export default function QuizBuilder() {
       <p className="qb2-reassure">
         <IoCheckmarkCircle className="qb2-reassure__icon" />
         <span>
-          Goes live for your batches the moment you assign it — no admin
-          approval. Your questions are also suggested to the ShikshaCom bank,
-          where an admin curates them.
+          Goes live for the selected batch when you assign it. Admin review applies
+          to the shared question bank.
         </span>
         <button
           type="button"

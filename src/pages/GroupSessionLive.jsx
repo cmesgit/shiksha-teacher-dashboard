@@ -3,6 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react";
 import MobileAudioGate from "../components/live/MobileAudioGate";
 import ReconnectingBanner from "../components/live/ReconnectingBanner";
+import MediaDeviceNotice from "../components/live/MediaDeviceNotice";
+import { isMediaDeviceError, mediaDeviceNotice } from "../components/live/mediaDeviceError";
 import groupSessionService, { extractApiError } from "../api/groupSessionService";
 import GroupSessionClassroomUI from "../components/live/GroupSessionClassroomUI";
 import { useAuth } from "../contexts/AuthContext";
@@ -50,6 +52,7 @@ export default function GroupSessionLive() {
   const [livekitData, setLivekitData] = useState(null);
   const [sessionDetail, setSessionDetail] = useState(null);
   const [error, setError] = useState(null);
+  const [mediaNotice, setMediaNotice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [remainingMs, setRemainingMs] = useState(null);
   // "idle" (not gated) | "pending" (knocking) | "denied" | "paywall"
@@ -357,8 +360,13 @@ export default function GroupSessionLive() {
         audio={isHost}
         style={liveKitWrap}
         onDisconnected={() => navigate("/group-sessions")}
-        onError={(err) => setError(err?.message || "Lost connection to the group session.")}
+        onError={(err) => {
+          // A denied/missing mic is not a lost session: keep the room, tell the person.
+          if (isMediaDeviceError(err)) { setMediaNotice(mediaDeviceNotice(err)); return; }
+          setError(err?.message || "Lost connection to the group session.");
+        }}
       >
+        <MediaDeviceNotice message={mediaNotice} onDismiss={() => setMediaNotice(null)} />
         <ReconnectingBanner />
         <GroupSessionClassroomUI
           role={

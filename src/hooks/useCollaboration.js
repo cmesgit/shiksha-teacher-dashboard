@@ -44,6 +44,15 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
   const [error, setError] = useState(null);
 
   const versions = useRef(new Map());
+  const grantCache = useRef(new Map());
+  // Requests currently on the wire, by cache key. Without this, N refreshes
+  // started together (socket events, the poll, an action's own refetch) each
+  // missed the not-yet-filled cache and fetched the same grant N times.
+  const grantInflight = useRef(new Map());
+  // Single-flight for the snapshot: one in flight, at most one queued behind it.
+  const snapshotInflight = useRef(null);
+  const snapshotQueued = useRef(null);
+  const liveSeen = useRef(new Set());
   const socketRef = useRef(null);
   const closedRef = useRef(false);
   const backoffRef = useRef(RECONNECT_MIN_MS);
@@ -67,14 +76,79 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
 
   /* ── snapshot ─────────────────────────────────────────────────────── */
 
-  const refresh = useCallback(async (id) => {
+  const refresh = useCallback((id) => {
+    // 🔴 Coalesce. A refetch is a *read of current state*, so a request that
+    // arrives while one is already running only needs one more read after it
+    // — not its own concurrent copy. Events never go missing: the queued run
+    // starts after the in-flight one settles, so it sees anything that
+    // changed meanwhile.
+    if (snapshotInflight.current) {
+      snapshotQueued.current = { id };
+      return snapshotInflight.current;
+    }
+    const run = readSnapshot(id).finally(() => {
+      snapshotInflight.current = null;
+      const next = snapshotQueued.current;
+      snapshotQueued.current = null;
+      if (next) refreshRef.current(next.id);
+    });
+    snapshotInflight.current = run;
+    return run;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bindingId, handle]);
+
+  const readSnapshot = async (id) => {
     const target = id || bindingId;
     if (!target) return null;
     try {
       const data = await collaboration.getSnapshot(target);
+      // The server's snapshot is the contract's compact shape: hosts are
+      // {host_binding_id, owner:{user_id,display_name}, ready} and grants carry
+      // no controller/target. The UI reads {id, owner:{id,name}, state} and
+      // grant.controller/target.user_id, so normalise here, once.
+      const hosts = (data?.host_bindings || []).map((h) => ({
+        ...h,
+        id: h.id ?? h.host_binding_id,
+        state: h.state ?? (h.ready ? "ready" : "pending"),
+        owner: h.owner && {
+          ...h.owner,
+          id: h.owner.id ?? h.owner.user_id,
+          name: h.owner.name ?? h.owner.display_name,
+        },
+      }));
+      // Grants are fetched in full (cached per id@version) because the snapshot omits
+      // who the parties are. That covers every live grant, and also a settled grant
+      // this page saw while it was live: the provider's "Control stopped" notice only
+      // shows for a terminal grant it can match to the user, and without the parties it
+      // never could. Settled grants the page never saw live need no detail (up to 50
+      // old rows would otherwise be fetched on every first load).
+      const LIVE = ["requested", "approved", "active", "paused"];
+      const grants = await Promise.all((data?.grants || []).map(async (g) => {
+        const live = LIVE.includes(g.state);
+        if (live) liveSeen.current.add(g.id);
+        if (g.controller || g.target || !(live || liveSeen.current.has(g.id))) return g;
+        const key = g.id + "@" + g.version;
+        if (grantCache.current.has(key)) return grantCache.current.get(key);
+        let pending = grantInflight.current.get(key);
+        if (!pending) {
+          pending = collaboration.getGrant(g.id)
+            .then((full) => {
+              const merged = { ...g, ...(full?.grant || full) };
+              grantCache.current.set(key, merged);
+              return merged;
+            })
+            .finally(() => { grantInflight.current.delete(key); });
+          grantInflight.current.set(key, pending);
+        }
+        try {
+          return await pending;
+        } catch {
+          return g;
+        }
+      }));
       setSnapshot({
-        host_bindings: data?.host_bindings || [],
-        grants: data?.grants || [],
+        host_bindings: hosts,
+        grants,
         transfers: data?.transfers || [],
       });
       setAvailable(true);
@@ -84,9 +158,15 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
       handle(err);
       return null;
     }
-  }, [bindingId, handle]);
+  };
 
   /* ── binding lifecycle ────────────────────────────────────────────── */
+
+  // `refresh` depends on `bindingId`, and the effect below sets it. Listing
+  // `refresh` as an effect dependency made every successful bind tear the
+  // binding down and recreate it, forever. Read it through a ref instead.
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
 
   useEffect(() => {
     if (!enabled || !session?.id || !participantSid) return undefined;
@@ -108,7 +188,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
         localId = created?.binding_id || null;
         setBindingId(localId);
         setAvailable(true);
-        await refresh(localId);
+        await refreshRef.current(localId);
 
         heartbeat = setInterval(() => {
           collaboration.heartbeatBinding(localId, participantSid).catch((err) => {
@@ -123,7 +203,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
           });
         }, HEARTBEAT_MS);
 
-        poll = setInterval(() => { refresh(localId); }, SNAPSHOT_MS);
+        poll = setInterval(() => { refreshRef.current(localId); }, SNAPSHOT_MS);
       } catch (err) {
         handle(err);
       }
@@ -138,7 +218,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
       if (localId) collaboration.deleteBinding(localId).catch(() => {});
       setBindingId(null);
     };
-  }, [enabled, session?.kind, session?.id, participantSid, refresh, handle]);
+  }, [enabled, session?.kind, session?.id, participantSid, handle]);
 
   /* ── notification socket ──────────────────────────────────────────── */
 
@@ -212,31 +292,42 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
 
   /* ── actions ──────────────────────────────────────────────────────── */
 
+  // 🔴 A refused action is information, not just an error. 409/410 mean
+  // the grant is not what this page thinks it is (it expired, was stopped
+  // elsewhere, or moved on), and the page keeps offering buttons for it until
+  // it learns that. Before this, only a *successful* action refetched, so an
+  // expired request's Allow/Deny returned 410 and the dialog stayed up.
+  const fail = (err) => {
+    const e = handle(err);
+    if (e && (e.status === 409 || e.status === 410)) refresh();
+    throw e;
+  };
+
   const actions = useMemo(() => ({
     requestControl: (hostBindingId, capabilities) =>
       collaboration.requestControl(bindingId, hostBindingId, capabilities)
         .then((g) => { refresh(); return g; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     respond: (grantId, allow, capabilities, expectedVersion) =>
       collaboration.decideGrant(grantId, allow, capabilities, expectedVersion)
         .then((g) => { refresh(); return g; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     pause: (grantId, expectedVersion) =>
       collaboration.pauseGrant(grantId, expectedVersion)
         .then((g) => { refresh(); return g; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     stop: (grantId, expectedVersion, reason = "user_stop") =>
       collaboration.terminateGrant(grantId, reason, expectedVersion)
         .then((g) => { refresh(); return g; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     setAllowRequests: (hostBindingId, allow) =>
       collaboration.setAllowRequests(hostBindingId, allow)
         .then((r) => { refresh(); return r; })
-        .catch((err) => { throw handle(err); }),
+        .catch(fail),
 
     refresh,
   }), [bindingId, refresh, handle]);

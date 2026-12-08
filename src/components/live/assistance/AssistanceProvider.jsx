@@ -48,6 +48,24 @@ const ENDED_REASON_TEXT = Object.freeze({
   failed: "Control stopped because of a problem.",
 });
 
+/* A reason, when the server records one, is more specific than the state and
+ * wins. `local_stop` is the one people misread: the owner's own computer ended
+ * it (Stop chord, a dialog answered too early or dismissed, or physical input),
+ * which is not a fault. */
+const ENDED_REASON_DETAIL = Object.freeze({
+  user_stop: "Control was stopped from the meeting.",
+  local_stop: "Control was ended on the computer being controlled. That happens if its owner presses Stop, dismisses or answers the confirmation too early, or uses their own mouse or keyboard.",
+  completed: "The session finished.",
+  disconnected: "Control stopped because the connection was lost.",
+  capture_lost: "Control stopped because the shared screen was lost.",
+  protocol_error: "Control stopped because of a problem.",
+  session_ended: "Control ended because the meeting ended.",
+});
+
+export function endedText(state, reason) {
+  return ENDED_REASON_DETAIL[reason] || ENDED_REASON_TEXT[state] || "Control stopped.";
+}
+
 const AssistanceContext = createContext(null);
 
 export function useAssistance() {
@@ -141,7 +159,7 @@ export function AssistanceProvider({
           id: g.id,
           state: g.state,
           reason: g.reason || null,
-          text: ENDED_REASON_TEXT[g.state] || "Control stopped.",
+          text: endedText(g.state, g.reason),
         });
       }
     }
@@ -156,7 +174,13 @@ export function AssistanceProvider({
    * Server side specifically. A local-only mute would still let the request
    * reach the host's tab, and anything that reaches the tab can be made to
    * render. The host binding is the authority; this is a view of it. */
-  const allowRequests = derived.myHostBinding?.allow_requests !== false;
+  /* 🔴 Off unless the server says on. The server creates a host binding with
+   * `allow_requests: false` — sharing a screen is not offering it for control, and the owner
+   * enables assistance as a separate step (api-contracts.md: "default false until owner
+   * enables assistance"). This used to read `!== false`, i.e. "allowed unless told otherwise",
+   * the opposite of the server for a missing field, and the owner's switch was an inverted
+   * pre-ticked "Stop people asking" box. Both now agree: off by default, an explicit opt-in. */
+  const allowRequests = derived.myHostBinding?.allow_requests === true;
 
   const setAllowRequests = useCallback((allow) => {
     const id = derived.myHostBinding?.id;

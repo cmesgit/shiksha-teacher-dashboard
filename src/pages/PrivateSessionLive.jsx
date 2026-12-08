@@ -4,8 +4,11 @@ import { LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react";
 import privateSessionService from "../api/privateSessionService";
 import TeacherPrivateClassroomUI from "../components/live/TeacherPrivateClassroomUI";
 import ReconnectingBanner from "../components/live/ReconnectingBanner";
+import MediaDeviceNotice from "../components/live/MediaDeviceNotice";
+import { isMediaDeviceError, mediaDeviceNotice } from "../components/live/mediaDeviceError";
 import ReviewModal from "../components/live/ReviewModal";
 import "../styles/privateSessions.css";
+import { roomOptions } from "../components/live/roomOptions";
 
 /* ── Same fullscreen wrapper as TeacherLiveSession ── */
 const fullscreenWrap = {
@@ -45,6 +48,7 @@ export default function PrivateSessionLive() {
   const [, setSessionData] = useState(null);
   const [livekitData, setLivekitData] = useState(null);
   const [error, setError] = useState(null);
+  const [mediaNotice, setMediaNotice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pendingLeave, setPendingLeave] = useState(null); // "leave" | "end" | null
 
@@ -87,12 +91,21 @@ export default function PrivateSessionLive() {
   // Explicit, confirmed action that actually ends the session for both
   // parties (was previously what the plain Leave button did unconditionally).
   const handleEndSession = async () => {
+    // Navigating regardless of the result meant a failed end looked
+    // identical to a successful one: the teacher landed back on the
+    // dashboard while the session stayed `ongoing` server-side and the
+    // student was still sitting in the room. Stay put and say so instead.
     try {
       await privateSessionService.endSession(id);
+      navigate("/teacher/private-sessions");
     } catch (err) {
       console.error("Failed to end session:", err);
+      const msg =
+        err?.response?.data?.error ||
+        err?.response?.data?.detail ||
+        "Could not end the session. The student is still in the room.";
+      window.alert(msg);
     }
-    navigate("/teacher/private-sessions");
   };
 
   // Both the plain Leave and the explicit End Session show the review
@@ -169,6 +182,7 @@ export default function PrivateSessionLive() {
   return (
     <div style={fullscreenWrap}>
       <LiveKitRoom
+        options={roomOptions}
         serverUrl={livekitData.livekit_url}
         token={livekitData.token}
         connect={true}
@@ -176,8 +190,13 @@ export default function PrivateSessionLive() {
         audio={true}
         style={liveKitWrap}
         onDisconnected={handleControlBarLeave}
-        onError={(err) => setError(err?.message || "Lost connection to the private session.")}
+        onError={(err) => {
+          // A denied/missing mic is not a lost session: keep the room, tell the person.
+          if (isMediaDeviceError(err)) { setMediaNotice(mediaDeviceNotice(err)); return; }
+          setError(err?.message || "Lost connection to the private session.");
+        }}
       >
+        <MediaDeviceNotice message={mediaNotice} onDismiss={() => setMediaNotice(null)} />
         <ReconnectingBanner />
         <TeacherPrivateClassroomUI
           role="PRESENTER"

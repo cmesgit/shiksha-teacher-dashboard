@@ -143,10 +143,23 @@ export function ConsentDialog({ grant, onAllow, onDeny, onMuteRequests, busy = f
   const titleId = "sa-consent-title";
   const descId = "sa-consent-desc";
 
+  const [secondsLeft, setSecondsLeft] = useState(Math.ceil(CONSENT_DWELL_MS / 1000));
+
   useEffect(() => {
     setDwellDone(false);
-    const t = window.setTimeout(() => setDwellDone(true), CONSENT_DWELL_MS);
-    return () => window.clearTimeout(t);
+    const startedAt = Date.now();
+    const remaining = () =>
+      Math.max(0, Math.ceil((CONSENT_DWELL_MS - (Date.now() - startedAt)) / 1000));
+    setSecondsLeft(remaining());
+    const tick = window.setInterval(() => setSecondsLeft(remaining()), 250);
+    const t = window.setTimeout(() => {
+      setSecondsLeft(0);
+      setDwellDone(true);
+    }, CONSENT_DWELL_MS);
+    return () => {
+      window.clearTimeout(t);
+      window.clearInterval(tick);
+    };
   }, [grant?.id]);
 
   const requester = grant?.controller?.display_name || "Someone";
@@ -216,7 +229,7 @@ export function ConsentDialog({ grant, onAllow, onDeny, onMuteRequests, busy = f
       <p className="sa-dwell" aria-live="polite">
         {dwellDone
           ? "You can now choose."
-          : "Take a moment to read this before choosing."}
+          : `Allow becomes available in ${secondsLeft} s. Take a moment to read this first.`}
       </p>
 
       <div className="sa-actions">
