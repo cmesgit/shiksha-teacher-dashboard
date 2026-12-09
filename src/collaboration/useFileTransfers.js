@@ -19,6 +19,13 @@
  * 🔴 **Bytes never leave this module except through an explicit Save.** A
  * verified file is held as a Blob, in memory, until the person clicks Save
  * or leaves — never written, never previewed, never auto-opened.
+ *
+ * **Durable (large) files — RC-019.** A file over the realtime cap is offered
+ * with `mode: "durable"`. After Accept, the sender's tab uploads it in parts
+ * to quarantine storage (`uploadDurable` below), the server hashes and
+ * virus-scans it, and only then can the recipient download it — through a
+ * plain navigation to the server, never through this tab's memory. Nothing
+ * about the consent changes: the recipient still accepts before a byte moves.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -80,6 +87,12 @@ const ASK_TIMEOUT_MS = 4000;
  * Re-asking is free and safe: the answer carries the binding id, the asker
  * keeps the first one it gets, and a peer answers at most once a second. */
 const ASK_RETRY_MS = 1200;
+
+/** How many parts get an upload URL per request. Each URL lives five minutes,
+ *  so asking for all thirteen of a 100 MB file up front would let the last
+ *  ones expire on a slow connection. A small batch stays fresh. */
+const PARTS_PER_BATCH = 2;
+const DURABLE_STATES = Object.freeze(["uploading", "scanning", "ready"]);
 
 /** One answer per peer per second (`realtime-event-contracts.md`'s ceiling
  *  for this topic). Without it a peer can make this tab publish as fast as it
@@ -326,8 +339,10 @@ export function useFileTransfers({
    */
   const offerFile = useCallback(async ({ file, recipientIdentity }) => {
     if (!file) throw new Error("no_file");
-    if (file.size > MAX_REALTIME_BYTES) throw new Error("too_large");
     if (file.size === 0) throw new Error("empty");
+    // Over the realtime cap = durable. The server decides whether durable is
+    // offered here at all, and its limit; a refusal comes back as a code.
+    const mode = file.size > MAX_REALTIME_BYTES ? "durable" : "realtime";
     const recipientBindingId = await askForBinding(recipientIdentity);
     if (!recipientBindingId) throw new Error("recipient_unreachable");
     const sha256 = await hashBlob(file);
@@ -337,12 +352,64 @@ export function useFileTransfers({
       sizeBytes: file.size,
       mime: file.type || undefined,
       sha256,
+      mode,
     });
     // Keyed by the server's id so a reload cannot resurrect a stale pairing
     // of file and transfer.
     outgoing.current.set(transfer.id, file);
     return transfer;
   }, [askForBinding]);
+
+  /* ── durable upload (RC-019) ──────────────────────────────────────────
+   *
+   * start → (upload-parts → PUT each part) … → upload-complete. Parts go one
+   * at a time, in order, each to a URL fetched moments before it is used.
+   * The server measures every part and hashes the whole file itself, so this
+   * tab's job is only to deliver the bytes it was asked for, exactly.
+   *
+   * 🔴 Cancel aborts the PUT in flight (the AbortController) AND tells the
+   * server, which deletes whatever was already uploaded. A failed part ends
+   * the attempt rather than retrying blind: a retry is a new offer and a new
+   * consent, the same rule realtime follows. */
+  const uploadDurable = useCallback((t, file) => {
+    (async () => {
+      const ac = new AbortController();
+      abortRefs.current.set(t.id, ac);
+      try {
+        const start = await actionsRef.current.startTransfer(t.id, t.version);
+        const partSize = start.part_size_bytes;
+        const total = Math.max(1, Math.ceil(file.size / partSize));
+        const etags = [];
+        let sent = 0;
+        for (let first = 1; first <= total; first += PARTS_PER_BATCH) {
+          const numbers = [];
+          for (let n = first; n < first + PARTS_PER_BATCH && n <= total; n += 1) numbers.push(n);
+          const { parts } = await actionsRef.current.uploadParts(t.id, numbers);
+          for (const part of parts) {
+            if (ac.signal.aborted) throw new Error("stopped");
+            const blob = file.slice((part.number - 1) * partSize, part.number * partSize);
+            const etag = await actionsRef.current.putPart(part.url, blob, { signal: ac.signal });
+            etags.push({ number: part.number, etag });
+            sent += blob.size;
+            setProgress((p) => ({ ...p, [t.id]: sent }));
+          }
+        }
+        await actionsRef.current.completeUpload(t.id, etags, start.transfer.version);
+      } catch (err) {
+        if (ac.signal.aborted || err?.name === "AbortError" || err?.message === "stopped") {
+          note(t.id, "stopped");
+        } else {
+          note(t.id, err?.code || err?.message || "upload_failed");
+          // complete_upload already ended it on a fatal size error; a cancel
+          // on a finished transfer is refused harmlessly.
+          await actionsRef.current.cancelTransfer(t.id, "error").catch(() => {});
+        }
+      } finally {
+        abortRefs.current.delete(t.id);
+        outgoing.current.delete(t.id);
+      }
+    })();
+  }, [note]);
 
   /* The sender's reaction to Accept. Driven off the snapshot rather than the
    * accept call's response, because the tab that learns of the acceptance is
@@ -356,6 +423,11 @@ export function useFileTransfers({
       const file = outgoing.current.get(t.id);
       if (!file) continue;                           // another tab's offer
       started.current.add(t.id);
+
+      if (t.mode === "durable") {
+        uploadDurable(t, file);
+        continue;
+      }
 
       (async () => {
         let start;
@@ -395,7 +467,7 @@ export function useFileTransfers({
         }
       })();
     }
-  }, [transfers, room, enabled, currentUserId, note]);
+  }, [transfers, room, enabled, currentUserId, note, uploadDurable]);
 
   /* The live window is the only thing that tells us a transfer ended; see
    * the block comment on `seenLive`. */
@@ -425,6 +497,9 @@ export function useFileTransfers({
           ...prev,
           [id]: {
             state: fresh.state,
+            reason: fresh.reason || "",
+            mode: fresh.mode || "realtime",
+            scanState: fresh.scan_state || "",
             name: fresh.name,
             mine: fresh.sender?.user_id === currentUserId,
             other: (fresh.sender?.user_id === currentUserId
@@ -449,6 +524,24 @@ export function useFileTransfers({
     if (!blob || !meta) return;
     downloadBlob(blob, meta.name);
   }, [ready]);
+
+  /** Durable: send the browser to the server for the file. Checked first, so
+   *  a file that stopped being available is explained here instead of by a
+   *  JSON error page; the server re-checks everything on the request itself. */
+  const download = useCallback(async (id) => {
+    const fresh = await actionsRef.current.readTransfer(id).catch(() => null);
+    if (!fresh?.download_available) {
+      note(id, fresh?.state === "scanning" ? "not_ready" : "gone");
+      return false;
+    }
+    const a = document.createElement("a");
+    a.href = actionsRef.current.downloadUrl(id);
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return true;
+  }, [note]);
 
   /** Drop the bytes without saving. The only way they leave memory early. */
   const discard = useCallback((id) => {
@@ -479,15 +572,16 @@ export function useFileTransfers({
 
   return useMemo(() => ({
     progress, notes, ready, outcomes, dismissOutcome,
-    offerFile, cancel, save, discard,
+    offerFile, cancel, save, discard, download,
     knownIdentity: (identity) => knownBindings.current.get(identity) || null,
     /** True once this tab holds a File for an offer it made — i.e. this is
      *  the tab that can actually send it. */
     canSend: (id) => outgoing.current.has(id),
     maxBytes: MAX_REALTIME_BYTES,
+    isDurable: (t) => t?.mode === "durable" || DURABLE_STATES.includes(t?.state),
     identityFor: (userId) => participantIdentity(userId, sessionId),
   }), [progress, notes, ready, outcomes, dismissOutcome,
-    offerFile, cancel, save, discard, sessionId]);
+    offerFile, cancel, save, discard, download, sessionId]);
 }
 
 export default useFileTransfers;

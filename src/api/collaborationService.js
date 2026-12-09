@@ -237,9 +237,11 @@ export const terminateGrant = (grantId, reason, expectedVersion) =>
  *  other topic is not this feature and the receiver never sees it. */
 export const TRANSFER_TOPIC = "shiksha.file.bytes.v1";
 
-/** The realtime cap, mirrored from the server so the picker can refuse a file
- *  before it is read. The server refuses it again (413); this is courtesy,
- *  never the gate. Bigger files are the durable path (RC-019), not yet built. */
+/** The realtime cap, mirrored from the server. Anything bigger is offered as
+ *  a DURABLE transfer (RC-019) instead: uploaded to quarantine storage and
+ *  virus-scanned before the recipient can download it. Whether durable is
+ *  available at all is the server's call — an offer it cannot take comes
+ *  back 422 `unsupported_mode`, and the panel says so in words. */
 export const MAX_REALTIME_BYTES = 10 * 1024 * 1024;
 
 /**
@@ -305,6 +307,66 @@ export const transferReceipt = (transferId, {
 export const cancelTransfer = (transferId, reason = "user_cancel") =>
   request("post", "/transfers/" + transferId + "/cancel/", { reason });
 
+/* ── durable transfers (RC-019) ──────────────────────────────────────── */
+
+/** Short-lived upload URLs for the named parts (at most 20 per call). Each URL
+ *  writes exactly one part of exactly this upload, for five minutes. */
+export const transferUploadParts = (transferId, partNumbers) =>
+  request("post", "/transfers/" + transferId + "/upload-parts/", {
+    part_numbers: partNumbers,
+  });
+
+/** Stitch the parts and quarantine the file for its virus scan. The server
+ *  re-measures every part and hashes the file itself; the ETags only say
+ *  which parts to join. */
+export const transferUploadComplete = (transferId, parts, expectedVersion) =>
+  request("post", "/transfers/" + transferId + "/upload-complete/", {
+    parts, expected_version: expectedVersion,
+  });
+
+/**
+ * PUT one part's bytes to the URL `transferUploadParts` gave. Deliberately
+ * NOT through the axios client: the URL is itself the authority (a signed
+ * token, or a presigned bucket URL), so no cookie, CSRF token or
+ * Idempotency-Key may ride along — a bucket would reject the extra headers,
+ * and sending cookies to it would leak them. Returns the part's ETag.
+ */
+export async function putTransferPart(url, blob, { signal } = {}) {
+  const res = await fetch(url, {
+    method: "PUT", body: blob, credentials: "omit", signal,
+    headers: { "Content-Type": "application/octet-stream" },
+  });
+  if (!res.ok) {
+    let body = null;
+    try { body = await res.json(); } catch { /* a bucket answers in XML */ }
+    throw new CollaborationError({
+      code: body?.code || "part_upload_failed",
+      detail: body?.detail || "A part of the file could not be uploaded.",
+      status: res.status,
+    });
+  }
+  let etag = (res.headers.get("ETag") || "").replace(/"/g, "");
+  if (!etag) {
+    try { etag = (await res.json())?.etag || ""; } catch { /* no body */ }
+  }
+  if (!etag) {
+    throw new CollaborationError({
+      code: "etag_unreadable",
+      detail: "The upload finished but its receipt could not be read.",
+      status: res.status,
+    });
+  }
+  return etag;
+}
+
+/** Where the recipient's browser goes to download a scanned-clean file. The
+ *  server re-checks everything on every request; a plain navigation carries
+ *  the session cookie, and the response is always an attachment. */
+export const transferDownloadUrl = (transferId) => {
+  const base = (api.defaults?.baseURL || "").replace(/\/$/, "");
+  return base + BASE + "/transfers/" + transferId + "/download/";
+};
+
 /* 🔴 There is deliberately no activate(), resume() or lease() here.
  * Those are DEVICE routes: they need a device token and a DPoP proof, and
  * the server refuses a cookie on them. Only the companion can open an
@@ -322,6 +384,7 @@ export default {
   stopSharing, listDevices, unlinkDevice, confirmPairing, requestControl,
   getGrant, decideGrant, pauseGrant, resumeIntent, terminateGrant,
   offerTransfer, getTransfer, decideTransfer, startTransfer, transferReceipt,
-  cancelTransfer,
+  cancelTransfer, transferUploadParts, transferUploadComplete, putTransferPart,
+  transferDownloadUrl,
   CollaborationError, CAPABILITIES, TRANSFER_TOPIC, MAX_REALTIME_BYTES,
 };

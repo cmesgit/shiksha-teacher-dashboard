@@ -20,6 +20,12 @@
  * that were offered — it proves nothing about whether they are safe. Every
  * surface here keeps saying so.
  *
+ * **Large files (RC-019).** Over 10 MB a file goes the durable way: the
+ * sender's tab uploads it after Accept, the server checks it for viruses,
+ * and the recipient gets a Download button only once it is clean. Those are
+ * the ONLY files this panel ever calls virus-checked — the realtime ones keep
+ * saying they are not.
+ *
  * 🔴 **Not while control is on.** The server refuses to start a stream
  * between two people while remote control is approved or active between them
  * (`transfers.py::_control_conflict`), and cancels a running one when
@@ -36,6 +42,15 @@ import { useAssistanceOptional } from "./AssistanceProvider";
  * bug more than once. The import is idempotent; the classroom still imports
  * it too, for the dialogs. */
 import "./assistance.css";
+
+const until = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString(undefined, {
+    weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
+  });
+};
 
 const KB = 1024;
 function bytes(n) {
@@ -64,6 +79,15 @@ const REASON_TEXT = Object.freeze({
   recipient_unreachable: "That person's page has not joined file transfers. Ask them to reload.",
   start_refused: "The transfer could not start.",
   receipt_refused: "The transfer was already over when the file arrived.",
+  /* Durable (RC-019) */
+  unsupported_mode: "Files over 10 MB can't be sent in this meeting.",
+  quota_exceeded: "You have too many large files waiting to be collected. Withdraw one first.",
+  upload_failed: "The upload stopped before it finished.",
+  part_upload_failed: "Part of the file could not be uploaded.",
+  dependency_unavailable: "File storage is unavailable right now. Try again in a while.",
+  not_ready: "It is still being checked for viruses.",
+  gone: "This file is no longer available.",
+  expired: "The upload took too long and was stopped.",
 });
 const reasonText = (r) => REASON_TEXT[r] || null;
 
@@ -116,7 +140,77 @@ export const TERMINAL_STATES = Object.freeze(
   ["rejected", "received", "failed", "cancelled", "expired"],
 );
 
+/* 🔴 A durable file can end in ways a realtime one cannot, and "the file was
+ * not what they received" would be false for most of them. These win over
+ * OUTCOME_TEXT for durable transfers; every reason the server can write for a
+ * durable end (transfers.py `_SCAN_FAILURES`, `_due`, complete_upload) is
+ * spelled here, and a test checks that. */
+export const DURABLE_OUTCOME_TEXT = Object.freeze({
+  malware_found: {
+    mine: (who) => `Blocked: the virus check found a threat. ${who} did not get it.`,
+    theirs: () => "Blocked: the virus check found a threat. It was not delivered.",
+    tone: "bad",
+  },
+  scan_failed: {
+    mine: (who) => `It could not be checked for viruses, so ${who} did not get it.`,
+    theirs: () => "It could not be checked for viruses, so it was not delivered.",
+    tone: "bad",
+  },
+  scan_unavailable: {
+    mine: (who) => `The virus check was unavailable for too long, so ${who} did not get it.`,
+    theirs: () => "The virus check was unavailable for too long, so it was not delivered.",
+    tone: "bad",
+  },
+  hash_mismatch: {
+    mine: () => "What was uploaded was not the file you chose. Nothing was delivered.",
+    theirs: () => "The upload did not match what was offered. Nothing was delivered.",
+    tone: "bad",
+  },
+  size_mismatch: {
+    mine: () => "The upload was the wrong size. Nothing was delivered.",
+    theirs: () => "The upload was the wrong size. Nothing was delivered.",
+    tone: "bad",
+  },
+  storage_lost: {
+    mine: () => "The uploaded file was lost before it could be checked. Send it again.",
+    theirs: () => "The file was lost before it could be checked.",
+    tone: "bad",
+  },
+  upload_timeout: {
+    mine: () => "The upload took longer than an hour and was stopped.",
+    theirs: () => "The upload took too long and was stopped.",
+    tone: "no",
+  },
+  retention: {
+    mine: (who) => `The download period ended. ${who} can no longer get it.`,
+    theirs: () => "The download period ended. The file has been deleted.",
+    tone: "no",
+  },
+  disconnected: {
+    mine: () => "You left before the upload finished. Nothing was delivered.",
+    theirs: (who) => `${who} left before the upload finished.`,
+    tone: "no",
+  },
+});
+
+/* 🔴 Found in a real browser: a durable file that was scanned clean, offered
+ * for download and THEN withdrawn or discarded was reported as "Cancelled
+ * before it arrived" — false; it had arrived, and may have been downloaded.
+ * A clean scan on a cancelled durable transfer means exactly that case. */
+export const REMOVED_AFTER_READY = Object.freeze({
+  mine: (who) => `Removed. ${who} can no longer download it.`,
+  theirs: () => "Removed. It can no longer be downloaded.",
+  tone: "no",
+});
+
 const outcomeLine = (o) => {
+  const removed = o?.mode === "durable" && o.state === "cancelled" && o.scanState === "clean";
+  const special = removed ? REMOVED_AFTER_READY
+    : o?.mode === "durable" ? DURABLE_OUTCOME_TEXT[o.reason] : null;
+  if (special) {
+    const say = o.mine ? special.mine : special.theirs;
+    return { text: say(o.other || "them"), tone: special.tone };
+  }
   const spec = OUTCOME_TEXT[o?.state];
   if (!spec) return null;
   const say = o.mine ? spec.mine : spec.theirs;
@@ -196,18 +290,15 @@ export default function PrivateTransferPanel() {
     setProblem("");
     if (!file) { setProblem("Choose a file first."); return; }
     if (!to) { setProblem("Choose who to send it to."); return; }
-    if (file.size > ft.maxBytes) {
-      setProblem(`That file is ${bytes(file.size)}. The limit for sending in a meeting is ${bytes(ft.maxBytes)}.`);
-      return;
-    }
     if (file.size === 0) { setProblem("That file is empty."); return; }
-    setBusy("Preparing the file…");
+    setBusy(file.size > ft.maxBytes ? "Preparing a large file…" : "Preparing the file…");
     try {
       await ft.offerFile({ file, recipientIdentity: to });
       if (fileRef.current) fileRef.current.value = "";
     } catch (err) {
-      setProblem(reasonText(err?.code) || reasonText(err?.message)
-        || err?.detail || "The file could not be offered.");
+      // The server's own words for a size refusal carry its real limit.
+      setProblem((err?.code === "too_large" && err?.detail) || reasonText(err?.code)
+        || reasonText(err?.message) || err?.detail || "The file could not be offered.");
     } finally {
       setBusy("");
     }
@@ -247,7 +338,10 @@ export default function PrivateTransferPanel() {
           {busy || "Send"}
         </button>
       </div>
-      <p className="pt-limit">Up to {bytes(ft.maxBytes)}, one person at a time.</p>
+      <p className="pt-limit">
+        Up to {bytes(ft.maxBytes)} goes instantly. Larger files, where this
+        meeting allows them, are uploaded and checked for viruses first.
+      </p>
       {problem && <p className="pt-problem" role="alert">{problem}</p>}
 
       {theirs.map((t) => (
@@ -264,8 +358,9 @@ export default function PrivateTransferPanel() {
           {t.state === "offered" && (
             <>
               <p className="pt-scan">
-                Files sent here are not checked for viruses. Only accept files
-                from people you trust.
+                {ft.isDurable(t)
+                  ? "A large file: it will be checked for viruses before you can download it."
+                  : "Files sent here are not checked for viruses. Only accept files from people you trust."}
               </p>
               <div className="pt-actions">
                 <button
@@ -286,6 +381,33 @@ export default function PrivateTransferPanel() {
             </>
           )}
           {t.state === "accepted" && <p className="pt-meta">Waiting for the file…</p>}
+          {t.state === "uploading" && (
+            <p className="pt-meta">{t.sender?.display_name || "The sender"} is uploading it…</p>
+          )}
+          {t.state === "scanning" && <p className="pt-meta">Checking it for viruses…</p>}
+          {/* 🔴 Found in a real browser: a sender whose tab crashed leaves no
+            * page-leave behind, so nothing ends the upload until its one-hour
+            * deadline. The recipient must not be stuck watching it. */}
+          {ft.isDurable(t) && ["accepted", "uploading", "scanning"].includes(t.state) && (
+            <button type="button" className="pt-decline" onClick={() => ft.cancel(t.id)}>
+              Stop
+            </button>
+          )}
+          {t.state === "ready" && (
+            <>
+              <p className="pt-scan pt-scan--ok">
+                Checked for viruses — nothing found. You can download it until {until(t.expires_at)}.
+              </p>
+              <div className="pt-actions">
+                <button type="button" className="pt-accept" onClick={() => ft.download(t.id)}>
+                  Download
+                </button>
+                <button type="button" className="pt-decline" onClick={() => ft.cancel(t.id)}>
+                  Discard
+                </button>
+              </div>
+            </>
+          )}
           {t.state === "sending" && (
             <>
               <Bar id={t.id} total={t.size_bytes} />
@@ -315,11 +437,24 @@ export default function PrivateTransferPanel() {
               They accepted, but this file was chosen in another tab. Send it again from there.
             </p>
           )}
-          {(t.state === "sending" || (t.state === "accepted" && ft.canSend(t.id))) && (
+          {(t.state === "sending" || t.state === "uploading"
+            || (t.state === "accepted" && ft.canSend(t.id))) && (
             <Bar id={t.id} total={t.size_bytes} />
           )}
+          {t.state === "uploading" && !ft.canSend(t.id) && !ft.progress?.[t.id] && (
+            <p className="pt-problem">This upload was started in another tab.</p>
+          )}
+          {t.state === "scanning" && (
+            <p className="pt-meta">Uploaded. Checking it for viruses before they can download it…</p>
+          )}
+          {t.state === "ready" && (
+            <p className="pt-scan pt-scan--ok">
+              Checked for viruses — nothing found. {t.recipient?.display_name || "They"} can
+              download it until {until(t.expires_at)}.
+            </p>
+          )}
           <button type="button" className="pt-decline" onClick={() => ft.cancel(t.id)}>
-            Cancel
+            {t.state === "ready" ? "Withdraw" : "Cancel"}
           </button>
           {reasonText(ft.notes?.[t.id]) && (
             <p className="pt-problem">{reasonText(ft.notes[t.id])}</p>

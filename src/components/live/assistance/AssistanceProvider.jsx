@@ -35,7 +35,11 @@ const LIVE_STATES = Object.freeze(["requested", "approved", "active", "paused"])
 /** Transfer states that still need a surface. `offered` is the recipient's
  *  decision, `accepted` the sender's go-ahead, `sending` the bytes. Everything
  *  else is terminal and terminal is terminal (transfers.py::TRANSITIONS). */
-const TRANSFER_LIVE_STATES = Object.freeze(["offered", "accepted", "sending"]);
+/* RC-019 adds uploading → scanning → ready for durable (large) files. A
+ * `ready` file stays here — downloadable — until its retention runs out. */
+const TRANSFER_LIVE_STATES = Object.freeze(
+  ["offered", "accepted", "sending", "uploading", "scanning", "ready"],
+);
 
 /** Terminal states, each of which the host/controller is told about by name. */
 const ENDED_STATES = Object.freeze([
@@ -251,9 +255,9 @@ export function AssistanceProvider({
      * 🔴 `startTransfer` deliberately does NOT refetch before returning: its
      * response is one-use and carries the stream binding the caller must use
      * immediately, so a refresh in front of it would only delay the bytes. */
-    offerFile: ({ recipientBindingId, name, sizeBytes, mime, sha256 }) =>
+    offerFile: ({ recipientBindingId, name, sizeBytes, mime, sha256, mode }) =>
       collaboration.offerTransfer({
-        senderBindingId: bindingId, recipientBindingId, name, sizeBytes, mime, sha256,
+        senderBindingId: bindingId, recipientBindingId, name, sizeBytes, mime, sha256, mode,
       }).then((t) => { actions.refresh(); return t; }),
 
     decideTransfer: (transferId, accept, expectedVersion) =>
@@ -272,6 +276,15 @@ export function AssistanceProvider({
     cancelTransfer: (transferId, reason) =>
       collaboration.cancelTransfer(transferId, reason)
         .then((t) => { actions.refresh(); return t; }),
+
+    /* ── durable transfers (RC-019) ── */
+    uploadParts: (transferId, partNumbers) =>
+      collaboration.transferUploadParts(transferId, partNumbers),
+    putPart: (url, blob, opts) => collaboration.putTransferPart(url, blob, opts),
+    completeUpload: (transferId, parts, expectedVersion) =>
+      collaboration.transferUploadComplete(transferId, parts, expectedVersion)
+        .then((r) => { actions.refresh(); return r; }),
+    downloadUrl: (transferId) => collaboration.transferDownloadUrl(transferId),
   }), [actions, bindingId]);
 
   /* ── private file transfers (RC-018) ───────────────────────────────────

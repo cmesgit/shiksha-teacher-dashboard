@@ -245,12 +245,13 @@ describe("offering", () => {
     vi.useRealTimers();
   });
 
-  it("refuses a file over the realtime cap before touching the network", async () => {
+  it("still refuses an empty file before touching the network", async () => {
+    // RC-019 changed the other half of this: a file over the realtime cap is
+    // no longer refused here, it is offered as durable (see "large files").
     const { actions, view } = setup();
-    const file = Object.assign(new Blob([new Uint8Array(8)]), { name: "big.bin" });
-    Object.defineProperty(file, "size", { value: 10 * 1024 * 1024 + 1 });
+    const file = Object.assign(new Blob([]), { name: "empty.bin" });
     await expect(view.result.current.offerFile({ file, recipientIdentity: PEER_IDENTITY }))
-      .rejects.toThrow("too_large");
+      .rejects.toThrow("empty");
     expect(actions.offerFile).not.toHaveBeenCalled();
   });
 });
@@ -442,5 +443,156 @@ describe("how a transfer ended", () => {
     await waitFor(() => expect(view.result.current.outcomes["t-9"]).toBeTruthy());
     act(() => { view.result.current.dismissOutcome("t-9"); });
     expect(view.result.current.outcomes["t-9"]).toBeUndefined();
+  });
+});
+
+describe("large files (RC-019, durable)", () => {
+  beforeEach(() => vi.useRealTimers());
+
+  const answerAsks = (room) => {
+    const original = room.localParticipant.publishData;
+    room.localParticipant.publishData = async (payload, options) => {
+      await original(payload, options);
+      const msg = JSON.parse(new TextDecoder().decode(payload));
+      if (msg.t === "bind-who") {
+        room.emit("dataReceived",
+          new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "peer-binding" })),
+          { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
+      }
+    };
+  };
+  const props = (room, actions, transfers = []) => ({
+    room, sessionId: SESSION, bindingId: "my-binding", currentUserId: ME,
+    transfers, actions, enabled: true,
+  });
+  const durableActions = (over = {}) => makeActions({
+    startTransfer: vi.fn(async () => ({
+      transfer: { id: "t-1", version: 3, state: "uploading" },
+      upload_id: "u-1", part_size_bytes: 4, upload_expires_at: "2026-12-09T12:00:00Z",
+    })),
+    uploadParts: vi.fn(async (_id, numbers) => ({
+      parts: numbers.map((n) => ({ number: n, url: `https://up.example/part/${n}`, expires_at: "x" })),
+      upload_expires_at: "x",
+    })),
+    putPart: vi.fn(async (url) => `etag-${url.split("/").pop()}`),
+    completeUpload: vi.fn(async () => ({ state: "scanning" })),
+    downloadUrl: vi.fn((id) => `https://api.example/transfers/${id}/download/`),
+    ...over,
+  });
+  const ACCEPTED = [{
+    id: "t-1", version: 2, state: "accepted", mode: "durable",
+    sender: { user_id: ME }, recipient: { user_id: PEER }, size_bytes: 10,
+  }];
+
+  it("offers a file over the realtime cap as durable, with its digest and nothing else", async () => {
+    const actions = durableActions();
+    const { room, view } = setup({ actions });
+    answerAsks(room);
+    const big = Object.assign(new Blob([new Uint8Array(10 * 1024 * 1024 + 1)]), { name: "big.iso" });
+    await act(async () => {
+      await view.result.current.offerFile({ file: big, recipientIdentity: PEER_IDENTITY });
+    });
+    const body = actions.offerFile.mock.calls[0][0];
+    expect(body.mode).toBe("durable");
+    expect(body.sizeBytes).toBe(10 * 1024 * 1024 + 1);
+    expect(body.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(actions.putPart).not.toHaveBeenCalled();     // nothing before Accept
+    expect(actions.startTransfer).not.toHaveBeenCalled();
+  });
+
+  it("keeps a small file realtime", async () => {
+    const actions = durableActions();
+    const { room, view } = setup({ actions });
+    answerAsks(room);
+    await act(async () => {
+      await view.result.current.offerFile({
+        file: Object.assign(new Blob([new Uint8Array(4)]), { name: "a.pdf" }),
+        recipientIdentity: PEER_IDENTITY,
+      });
+    });
+    expect(actions.offerFile.mock.calls[0][0].mode).toBe("realtime");
+  });
+
+  it("after Accept uploads every part in order, exactly, then completes — and never opens a byte stream", async () => {
+    const actions = durableActions();
+    const { room, view } = setup({ actions });
+    answerAsks(room);
+    const file = Object.assign(new Blob([new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])]),
+      { name: "big.bin" });
+    await act(async () => {
+      await view.result.current.offerFile({ file, recipientIdentity: PEER_IDENTITY });
+    });
+    await act(async () => { view.rerender(props(room, actions, ACCEPTED)); });
+
+    await waitFor(() => expect(actions.completeUpload).toHaveBeenCalled());
+    expect(actions.startTransfer).toHaveBeenCalledWith("t-1", 2);
+    const sizes = actions.putPart.mock.calls.map(([url, blob]) => [url.split("/").pop(), blob.size]);
+    expect(sizes).toEqual([["1", 4], ["2", 4], ["3", 2]]);
+    // URLs are fetched in small batches, so none sits around long enough to expire.
+    for (const [, numbers] of actions.uploadParts.mock.calls) expect(numbers.length).toBeLessThanOrEqual(2);
+    expect(actions.completeUpload).toHaveBeenCalledWith("t-1", [
+      { number: 1, etag: "etag-1" }, { number: 2, etag: "etag-2" }, { number: 3, etag: "etag-3" },
+    ], 3);
+    expect(room.state.streams).toHaveLength(0);
+    expect(view.result.current.progress["t-1"]).toBe(10);
+  });
+
+  it("a part that fails ends the attempt and tells the server", async () => {
+    const err = Object.assign(new Error("x"), { code: "part_upload_failed" });
+    const actions = durableActions({ putPart: vi.fn(async () => { throw err; }) });
+    const { room, view } = setup({ actions });
+    answerAsks(room);
+    const file = Object.assign(new Blob([new Uint8Array(10)]), { name: "big.bin" });
+    await act(async () => {
+      await view.result.current.offerFile({ file, recipientIdentity: PEER_IDENTITY });
+    });
+    await act(async () => { view.rerender(props(room, actions, ACCEPTED)); });
+    await waitFor(() => expect(actions.cancelTransfer).toHaveBeenCalledWith("t-1", "error"));
+    expect(actions.completeUpload).not.toHaveBeenCalled();
+    expect(view.result.current.notes["t-1"]).toBe("part_upload_failed");
+  });
+
+  it("downloads only what the server says is available, by navigating to the server", async () => {
+    const readTransfer = vi.fn(async () => ({ id: "t-1", state: "ready", download_available: true }));
+    const actions = durableActions({ readTransfer });
+    const { view } = setup({ actions });
+    const clicked = [];
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function click() {
+      clicked.push(this.href);
+    });
+    try {
+      let ok;
+      await act(async () => { ok = await view.result.current.download("t-1"); });
+      expect(ok).toBe(true);
+      expect(clicked).toEqual(["https://api.example/transfers/t-1/download/"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("does not navigate to a file that is gone, and says why", async () => {
+    const readTransfer = vi.fn(async () => ({ id: "t-1", state: "expired", download_available: false }));
+    const actions = durableActions({ readTransfer });
+    const { view } = setup({ actions });
+    let ok;
+    await act(async () => { ok = await view.result.current.download("t-1"); });
+    expect(ok).toBe(false);
+    expect(actions.downloadUrl).not.toHaveBeenCalled();
+    expect(view.result.current.notes["t-1"]).toBe("gone");
+  });
+
+  it("records the reason and mode with a verdict, so a blocked file is not called a mismatch", async () => {
+    const ended = {
+      id: "t-9", version: 7, state: "failed", reason: "malware_found", mode: "durable",
+      name: "x.zip", sender: { user_id: ME }, recipient: { user_id: PEER, display_name: "Pat" },
+    };
+    const readTransfer = vi.fn(async () => ended);
+    const { view, props: p } = setup({
+      actions: durableActions({ readTransfer }), transfers: [{ ...ended, state: "scanning" }],
+    });
+    await act(async () => { view.rerender({ ...p, transfers: [] }); });
+    await waitFor(() => expect(view.result.current.outcomes["t-9"]).toMatchObject({
+      state: "failed", reason: "malware_found", mode: "durable",
+    }));
   });
 });

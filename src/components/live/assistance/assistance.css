@@ -542,6 +542,14 @@
   border: 1px solid #dfe4ec;
 }
 
+/* RC-019: a large file that the server actually virus-checked. Green only
+ * here — a realtime file is never shown as checked. */
+.pt-scan--ok {
+  background: #ecf7f0;
+  color: #1d5a3a;
+  border-color: #b9dfc8;
+}
+
 .pt-actions {
   display: flex;
   gap: 8px;
