@@ -34,7 +34,7 @@ import { LoadingState } from "../../components/StateViews";
 const MODES = [
   { v: "online", label: "Online only" },
   { v: "home",   label: "At my place" },
-  { v: "travel", label: "I travel" },
+  { v: "travel", label: "Home tutoring" },
 ];
 
 const OFFLINE = new Set(["home", "travel"]);
@@ -233,7 +233,9 @@ export default function ExpertProfileEdit() {
   const save = () => {
     setErr(""); setSaved(false);
     if (offline && !(f.class_location || "").trim()) {
-      setErr("Add your class location — it's required for offline teaching.");
+      setErr(f.class_mode === "travel"
+        ? "Add the areas you cover — it's required for home tutoring."
+        : "Add your class location — it's required for in-person teaching.");
       return;
     }
     setSaving(true);
@@ -513,7 +515,9 @@ export default function ExpertProfileEdit() {
                 <div className="sk-field">
                   <label>Class location <span style={{ color: "#c0492f" }}>*</span></label>
                   <input className="sk-input" value={f.class_location} onChange={set("class_location")}
-                         placeholder="Area / landmark where the class is held" />
+                         placeholder={f.class_mode === "travel"
+                           ? "Areas you cover for home tutoring"
+                           : "Area / landmark where the class is held"} />
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   <div className="sk-field"><label>Pincode</label>

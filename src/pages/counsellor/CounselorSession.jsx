@@ -6,15 +6,19 @@
 //           career profile (intake), and the submitted assessment
 //           (drafts stay hidden until the student submits — the badge
 //           says so), plus private session notes (add + list).
-//   RIGHT — session controls: meeting link (notifies the student when
-//           set), mark completed / no-show, cancel; and the REPORT
+//   RIGHT — session controls: Join room (in-app, D1; open 10 min before →
+//           30 min after), who has joined, the optional external meeting
+//           link, mark completed / no-show (only once the session has
+//           started — the server refuses earlier), cancel; messages with
+//           the student when enabled (D2); and the REPORT
 //           EDITOR: summary / recommendations / next steps, save draft
 //           (invisible to the student) or publish (bell + email; can't
 //           be unpublished — edits after publish stay live).
 
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import ConfirmDialog from "../../components/ConfirmDialog";
+import CounselorMessages from "./CounselorMessages";
 import {
   addNote, cancelAppointment, completeAppointment, getNotes, getReport,
   getStudentFile, saveReport, setMeetingLink,
@@ -51,13 +55,15 @@ export default function CounselorSession() {
 
   const appt = file?.appointment;
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(null), 3500); };
+  // Every refusal from the server carries a readable `detail`; show it.
+  const why = (e, fallback) => e?.response?.data?.detail || fallback;
 
   const saveLink = async () => {
     setBusy("link");
     try {
       await setMeetingLink(id, link.trim());
       flash(true, link.trim() ? "Meeting link saved — the student was notified." : "Meeting link cleared.");
-    } catch { flash(false, "Couldn't save the link."); }
+    } catch (e) { flash(false, why(e, "Couldn't save the link.")); }
     setBusy("");
   };
 
@@ -71,7 +77,7 @@ export default function CounselorSession() {
     onConfirm: async () => {
       setDlg(null);
       try { await completeAppointment(id, noShow); load(); }
-      catch { flash(false, "Couldn't update the session."); }
+      catch (e) { flash(false, why(e, "Couldn't update the session.")); }
     },
   });
 
@@ -83,7 +89,7 @@ export default function CounselorSession() {
     onConfirm: async () => {
       setDlg(null);
       try { await cancelAppointment(id); load(); }
-      catch { flash(false, "Couldn't cancel."); }
+      catch (e) { flash(false, why(e, "Couldn't cancel.")); }
     },
   });
 
@@ -94,7 +100,7 @@ export default function CounselorSession() {
       const n = await addNote(id, noteDraft.trim());
       setNotes((xs) => [n, ...(xs || [])]);
       setNoteDraft("");
-    } catch { flash(false, "Couldn't save the note."); }
+    } catch (e) { flash(false, why(e, "Couldn't save the note.")); }
     setBusy("");
   };
 
@@ -114,7 +120,7 @@ export default function CounselorSession() {
         setReport(saved);
         flash(true, publish ? "Report published — the student was notified by bell and email." : "Draft saved (only you can see it).");
         if (publish) load();
-      } catch { flash(false, "Couldn't save the report."); }
+      } catch (e) { flash(false, why(e, "Couldn't save the report.")); }
       setBusy("");
     };
     if (publish) {
@@ -138,7 +144,7 @@ export default function CounselorSession() {
     <div className="co-page">
       <div className="co-head">
         <div>
-          <button className="co-btn co-btn--outline co-btn--sm" onClick={() => navigate("/teacher/counsellor")} style={{ marginBottom: 8 }}>
+          <button className="co-btn co-btn--outline co-btn--sm" onClick={() => navigate("/teacher/counsellor/upcoming")} style={{ marginBottom: 8 }}>
             ← Schedule
           </button>
           <h1 className="co-title">{file.learner?.display_name}</h1>
@@ -245,8 +251,31 @@ export default function CounselorSession() {
         <div>
           <div className="co-card" style={{ marginBottom: 14 }}>
             <h3 className="co-sec-title">Session controls</h3>
+            {appt.status === "confirmed" && appt.join_opens_at && (() => {
+              const now = new Date();
+              const opens = new Date(appt.join_opens_at);
+              const closes = new Date(appt.join_closes_at);
+              if (now > closes) return null;
+              return (
+                <>
+                  <div style={{ marginBottom: 8 }}>
+                    {now >= opens ? (
+                      <Link className="co-btn co-btn--green co-btn--sm" to={`/teacher/counsellor/room/${id}`}>Join session room</Link>
+                    ) : (
+                      <span className="co-btn co-btn--outline co-btn--sm" aria-disabled="true">
+                        Room opens {opens.toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit", hour12: true })}
+                      </span>
+                    )}
+                  </div>
+                  <p className="co-presence">
+                    {appt.student_joined_at ? `${file.learner?.display_name || "Student"} joined at ${new Date(appt.student_joined_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : "The student hasn't joined yet"}
+                    {appt.counselor_joined_at ? " · you joined" : ""}
+                  </p>
+                </>
+              );
+            })()}
             <div className="co-field">
-              <label className="co-label">Meeting link (Meet / Zoom / Jitsi)</label>
+              <label className="co-label">External meeting link — optional fallback (Meet / Zoom / Jitsi)</label>
               <input className="co-input" placeholder="https://meet.google.com/…" value={link} onChange={(e) => setLink(e.target.value)} />
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -255,13 +284,25 @@ export default function CounselorSession() {
               </button>
               {appt.status === "confirmed" && (
                 <>
-                  <button className="co-btn co-btn--green co-btn--sm" onClick={() => doComplete(false)}>Mark completed</button>
-                  <button className="co-btn co-btn--outline co-btn--sm" onClick={() => doComplete(true)}>No-show</button>
+                  {/* The server refuses either before the start time. */}
+                  {new Date(appt.scheduled_at) <= new Date() && (
+                    <>
+                      <button className="co-btn co-btn--green co-btn--sm" onClick={() => doComplete(false)}>Mark completed</button>
+                      <button className="co-btn co-btn--outline co-btn--sm" onClick={() => doComplete(true)}>No-show</button>
+                    </>
+                  )}
                   <button className="co-btn co-btn--danger co-btn--sm" onClick={doCancel}>Cancel session</button>
                 </>
               )}
             </div>
           </div>
+
+          {appt.messaging_enabled && ["pending", "confirmed", "completed"].includes(appt.status) && (
+            <div className="co-card" style={{ marginBottom: 14 }}>
+              <h3 className="co-sec-title">Messages with {file.learner?.display_name || "the student"}</h3>
+              <CounselorMessages appointmentId={id} />
+            </div>
+          )}
 
           <div className="co-card">
             <h3 className="co-sec-title">

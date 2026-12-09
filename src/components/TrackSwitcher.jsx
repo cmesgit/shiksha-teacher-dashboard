@@ -73,11 +73,19 @@ export default function TrackSwitcher() {
   // Scoped deliberately narrowly: this changes NOTHING for any account that
   // has a teacher identity, including a counsellor who also teaches — they
   // keep exactly today's pills, locked states and copy.
+  //
+  // The test is "no teacher identity", NOT "COUNSELOR role and no teacher
+  // identity": since the console admits any signed-in account (D6), an
+  // APPLICANT — no role yet, because approval is what grants it — reaches
+  // this header too, and used to get two "Not added yet — tap to apply"
+  // pills for tracks they never asked about. Every /teacher route outside the
+  // console requires a teacher identity, so this only ever affects the
+  // counsellor console.
   const hasTeacherIdentity = Boolean(teacherInfo);
-  const switchableTracks = showCounsellor && !hasTeacherIdentity ? [] : TRACKS;
+  const switchableTracks = hasTeacherIdentity ? TRACKS : [];
   const TRACKS_WITH_COUNSELLOR = showCounsellor
     ? [...switchableTracks, COUNSELLOR_TRACK]
-    : TRACKS;
+    : switchableTracks;
 
   const current = pathname.startsWith("/teacher/counsellor") ? "counsellor"
                 : pathname.startsWith("/teacher/expert")     ? "skill"
@@ -135,6 +143,10 @@ export default function TrackSwitcher() {
       /* preference only; the route already switched the UI */
     });
   };
+
+  // An applicant (no teacher identity, no counsellor role yet) has nothing to
+  // switch between — draw nothing rather than an empty tab bar.
+  if (TRACKS_WITH_COUNSELLOR.length === 0) return null;
 
   return (
     <div className="trackSwitcher ctx-teacher" role="tablist" aria-label="Learning track">

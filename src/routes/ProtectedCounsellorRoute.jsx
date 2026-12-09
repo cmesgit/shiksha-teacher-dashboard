@@ -25,35 +25,31 @@
  *
  * Teacher context still passes, unchanged and first, so every existing
  * counsellor-who-also-teaches keeps byte-for-byte today's path.
+ *
+ * 2026-12 (COUNSELLING_FLOW_PLAN.md D6): ANY signed-in account now passes.
+ * Admitting only the COUNSELOR role meant an outside counsellor — no role
+ * yet, because the role is what approval grants — could never reach the
+ * apply form, so the only way to become a counsellor was to already be a
+ * teacher. The public /counselling/join page signs them in and sends them
+ * here; CounselorLayout then shows the form (no profile), the status screen
+ * (pending/rejected/suspended) or the console (approved). Nothing is exposed
+ * by this: every console endpoint is IsApprovedCounselor server-side, and
+ * the apply endpoint is IsAuthenticated by design.
  */
 import { useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
-import { LOGIN_URL, PICK_PROFILE_URL } from "../config/urls";
+import { LOGIN_URL } from "../config/urls";
 import { Centered } from "./ProtectedTeacherRoute";
 
 export default function ProtectedCounsellorRoute({ children }) {
-  const { isAuthenticated, isTeacherContext, loading, context, hasRole } = useAuth();
-
-  // hasRole reads user.roles, which /accounts/me/ returns regardless of which
-  // context the token carries — so this is true for a counsellor sitting in
-  // learner context, which is exactly the case this gate exists to admit.
-  const allowed = isTeacherContext || hasRole("COUNSELOR");
+  const { isAuthenticated, loading } = useAuth();
 
   useEffect(() => {
     if (loading) return;
-    if (!isAuthenticated) {
-      window.location.href = LOGIN_URL;
-      return;
-    }
-    if (!allowed) {
-      // Neither a teacher nor a counsellor. The picker is the honest
-      // destination: it shows what this account CAN open.
-      window.location.href = PICK_PROFILE_URL;
-    }
-  }, [loading, isAuthenticated, allowed, context]);
+    if (!isAuthenticated) window.location.href = LOGIN_URL;
+  }, [loading, isAuthenticated]);
 
   if (loading) return <Centered>Loading your console…</Centered>;
   if (!isAuthenticated) return <Centered>Redirecting to sign in…</Centered>;
-  if (!allowed) return <Centered>Taking you to the profile picker…</Centered>;
   return children;
 }

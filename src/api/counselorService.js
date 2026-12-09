@@ -93,3 +93,16 @@ export async function getCounselorUnreadCount() {
   });
   return data.count || 0;
 }
+
+// ── In-app room + messages (decisions D1, D2) ───────────────────────────
+
+export async function joinCounsellingRoom(appointmentId) {
+  // 403 with a readable `detail` outside the join window — show it as-is.
+  return (await api.post(`/counseling/counselor/appointments/${appointmentId}/join/`)).data;
+}
+export async function getCaseMessages(appointmentId) {
+  return (await api.get(`/counseling/counselor/appointments/${appointmentId}/messages/`)).data;
+}
+export async function sendCaseMessage(appointmentId, body) {
+  return (await api.post(`/counseling/counselor/appointments/${appointmentId}/messages/`, { body })).data;
+}

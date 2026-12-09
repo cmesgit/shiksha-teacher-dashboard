@@ -29,10 +29,24 @@ import TeacherGroupSessionControlBar from "./TeacherGroupSessionControlBar";
 import React, { useState, useRef, useEffect } from "react";
 import "../../styles/teacherGroupSessionLive.css";
 import api from "../../api/apiClient";
-import groupSessionService from "../../api/groupSessionService";
+import groupSessionService, { extractApiError } from "../../api/groupSessionService";
 import { useAuth } from "../../contexts/AuthContext";
+/* RC-011 — remote assistance. Generated from shared/; edit the canonical copy
+ * and run `npm run sync:shared`, never these files directly. Every surface
+ * below renders null until the server says the feature exists, so this import
+ * is inert in production today. */
+import "./assistance/assistance.css";
 import soundManager from "../../utils/soundManager";
 import { MdFullscreen, MdFullscreenExit } from "react-icons/md";
+/* RC-011/RC-015 — remote assistance. Generated from shared/; edit the canonical
+   copy in shared/src/components/live/assistance/ and run `npm run sync:shared`. */
+import AssistanceProvider from "./assistance/AssistanceProvider";
+import AssistanceMenu from "./assistance/AssistanceMenu";
+import ControlRequestDialog from "./assistance/ControlRequestDialog";
+import ControlStatusBar from "./assistance/ControlStatusBar";
+import ControlledScreen from "./assistance/ControlledScreen";
+import AdmitControlDisclosure from "./assistance/AdmitControlDisclosure";
+import "./assistance/assistance.css";
 
 function formatDate(d) {
   if (!d) return "—";
@@ -203,31 +217,58 @@ export default function GroupSessionClassroomUI({
     return () => { cancelled = true; clearInterval(interval); };
   }, [isHost, admitMode, activePanel, peopleTab, session?.id]);
 
+  // Admit/deny/mode-change used to swallow every failure into a console
+  // line with no busy guard. When one of these 403'd the card simply stayed
+  // in the list and nothing moved on screen, so the host clicked again and
+  // again while the guest sat on "Asking to join..." forever with no signal
+  // that anything had gone wrong. `lobbyBusy` holds the id (or "mode")
+  // currently in flight so the matching control can disable itself.
+  const [lobbyBusy, setLobbyBusy] = useState(null);
+  const [lobbyError, setLobbyError] = useState("");
+
   const toggleAdmitMode = async () => {
+    if (lobbyBusy) return;
     const next = admitMode === "lobby" ? "open" : "lobby";
+    setLobbyBusy("mode");
+    setLobbyError("");
     try {
       await groupSessionService.setAdmitMode(session?.id, next);
       setAdmitMode(next);
     } catch (e) {
       console.error("setAdmitMode failed", e);
+      setLobbyError(extractApiError(e, "Could not change the admit setting."));
+    } finally {
+      setLobbyBusy(null);
     }
   };
 
   const admitRequest = async (requestId) => {
+    if (lobbyBusy) return;
+    setLobbyBusy(requestId);
+    setLobbyError("");
     try {
       await groupSessionService.admitJoinRequest(session?.id, requestId);
       setJoinRequests((prev) => prev.filter((r) => r.id !== requestId));
     } catch (e) {
       console.error("admit failed", e);
+      setLobbyError(extractApiError(e, "Could not admit this person."));
+    } finally {
+      setLobbyBusy(null);
     }
   };
 
   const denyRequest = async (requestId) => {
+    if (lobbyBusy) return;
+    setLobbyBusy(requestId);
+    setLobbyError("");
     try {
       await groupSessionService.denyJoinRequest(session?.id, requestId);
       setJoinRequests((prev) => prev.filter((r) => r.id !== requestId));
     } catch (e) {
       console.error("deny failed", e);
+      setLobbyError(extractApiError(e, "Could not turn this person away."));
+    } finally {
+      setLobbyBusy(null);
     }
   };
 
@@ -539,6 +580,20 @@ export default function GroupSessionClassroomUI({
   );
 
   return (
+    /* RC-011. Two independent gates: this client flag AND the server's
+       GlobalSettings flags. While either is off every collaboration route
+       answers 404 and every surface below renders null — a client flag alone
+       cannot conjure the feature, which is the point. */
+    <AssistanceProvider
+      session={{ kind: "group", id: session?.id }}
+      participantSid={room?.localParticipant?.sid || null}
+      currentUserId={myUserId}
+      enabled={
+        import.meta.env.VITE_ASSISTANCE_ENABLED === "true"
+        && !!session?.id
+        && !!room?.localParticipant?.sid
+      }
+    >
     <div
       className={
         "tgs-room" +
@@ -547,6 +602,11 @@ export default function GroupSessionClassroomUI({
       }
       ref={containerRef}
     >
+      {/* Live-state surfaces. The OD-01 admit disclosure is separate and
+          lives in the join-requests list below — see AdmitControlDisclosure. */}
+      <ControlStatusBar />
+      <ControlRequestDialog />
+      <AssistanceMenu />
       {raiseHandToasts.length > 0 && (
         <div className="tgs-rh-toasts">
           {raiseHandToasts.map((t) => (
@@ -574,7 +634,12 @@ export default function GroupSessionClassroomUI({
           /* ---------- SPOTLIGHT (screen share) ---------- */
           <div className="tgs-stage tgs-stage--spotlight">
             <div className="tgs-spotlight-main">
-              <VideoTrack trackRef={screenShareTrack} />
+              {/* RC-015. Renders the video unchanged unless this user is the
+                  controller of an ACTIVE grant AND the spotlight is the
+                  companion's own rcdev_* track. */}
+              <ControlledScreen trackRef={screenShareTrack}>
+                <VideoTrack trackRef={screenShareTrack} />
+              </ControlledScreen>
               <span className="tgs-spotlight-label">
                 {(screenShareTrack.participant?.name || "Presenter")} · Presenting
               </span>
@@ -693,12 +758,31 @@ export default function GroupSessionClassroomUI({
 
               {peopleTab === "requests" && (
                 <div className="tgs-ppl-list">
+                  {/* 🔴 OD-01. Before the host admits anyone, not after: this
+                      app hosts instant sessions, and in one of those admitting
+                      someone grants them standing to ask for the host's
+                      desktop. Renders null in a scheduled classroom (where
+                      control stays teacher-initiated) and while the feature is
+                      off (where admitting confers nothing). */}
+                  <AdmitControlDisclosure
+                    instant={session?.sessionType === "instant"}
+                  />
+                  {lobbyError && (
+                    <p
+                      className="tgs-ppl-empty"
+                      role="alert"
+                      style={{ color: "#ef4444", fontWeight: 600 }}
+                    >
+                      {lobbyError}
+                    </p>
+                  )}
                   {isHost && (
                     <label className="tgs-ppl-card" style={{ cursor: "pointer" }}>
                       <input
                         type="checkbox"
                         checked={admitMode === "lobby"}
                         onChange={toggleAdmitMode}
+                        disabled={!!lobbyBusy}
                         style={{ marginRight: 10 }}
                       />
                       <span className="tgs-ppl-info">
@@ -721,6 +805,7 @@ export default function GroupSessionClassroomUI({
                           <button
                             type="button"
                             onClick={() => admitRequest(r.id)}
+                            disabled={!!lobbyBusy}
                             style={{ background: "#006d78", color: "#fff", border: "none", borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                           >
                             Admit
@@ -728,6 +813,7 @@ export default function GroupSessionClassroomUI({
                           <button
                             type="button"
                             onClick={() => denyRequest(r.id)}
+                            disabled={!!lobbyBusy}
                             style={{ background: "transparent", color: "#ef4444", border: "none", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                           >
                             Deny
@@ -794,5 +880,6 @@ export default function GroupSessionClassroomUI({
         </div>
       )}
     </div>
+    </AssistanceProvider>
   );
 }

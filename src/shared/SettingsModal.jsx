@@ -152,7 +152,7 @@ export default function SettingsModal({
   open,
   section: initialSection = "profiles",
   onClose,
-  teacherSignupUrl = "/signup?role=teacher",
+  teacherSignupUrl = "/become-a-teacher",
   teachUrl = "",
   onManageTrack,
 }) {
@@ -367,9 +367,27 @@ export default function SettingsModal({
   /* Teaching-track destinations. The Faculty and Expert public-profile editors
      are real screens in the teacher app; Settings links to them rather than
      shipping a second copy of each form. */
-  const homeBase = (teacherSignupUrl || "").split("/signup")[0];
+  /* 🔴 Take the ORIGIN, never split on a literal path. The apps pass different
+     shapes for the same destination: the public site passes the site-relative
+     "/become-a-teacher", while both dashboards pass an absolute
+     "<HOME_URL>/signup?role=teacher" (Header.jsx in each). Splitting on
+     "/become-a-teacher" found nothing in the dashboards' value, so `homeBase`
+     became the whole URL and every applyUrl came out as
+     "<HOME_URL>/signup?role=teacher/become-a-teacher?track=…".
+     The student app had patched its own copy to split on "/signup" instead,
+     which fixed it there and broke it for the public site — that drift is why
+     this is fixed here, in canonical, rather than in either copy. */
+  const homeBase = (() => {
+    const raw = (teacherSignupUrl || "").trim();
+    if (!raw || raw.startsWith("/")) return "";   // site-relative: stay relative
+    try {
+      return new URL(raw).origin;
+    } catch {
+      return "";
+    }
+  })();
   const applyUrl = (track) =>
-    `${homeBase}/signup?role=teacher&add_track=${encodeURIComponent(track)}`;
+    `${homeBase}/become-a-teacher?track=${encodeURIComponent(track)}`;
   // "Edit … profile" goes to that track's public-profile editor; "Switch to …"
   // goes to the track's normal landing page — switching tracks shouldn't dump
   // you into a form you didn't ask for.

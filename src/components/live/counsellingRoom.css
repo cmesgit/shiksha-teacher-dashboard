@@ -1,0 +1,36 @@
+/* counsellingRoom.css — IDENTICAL in the student and teacher dashboards.
+   Token-only: every colour resolves through src/shared/tokens.css. */
+
+.cr-wrap { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--page-bg); color: var(--ink); font-family: var(--font-body); }
+.cr-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.cr-title { font: 700 var(--fs-card-title) var(--font-display); }
+.cr-sub { font-size: var(--fs-meta); color: var(--ink-muted); margin-top: 2px; }
+.cr-room { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cr-stage { position: relative; flex: 1; min-height: 0; padding: 14px; display: flex; }
+.cr-waiting { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); z-index: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 100px; padding: 6px 14px; font-size: var(--fs-meta); color: var(--ink-2); }
+.cr-grid { flex: 1; display: grid; gap: 12px; min-height: 0; grid-template-columns: 1fr; }
+.cr-grid--2 { grid-template-columns: 1fr 1fr; }
+.cr-grid--3 { grid-template-columns: 2fr 1fr; }
+.cr-tile { position: relative; min-height: 0; border-radius: var(--r-sm); overflow: hidden; background: var(--ink); display: flex; align-items: center; justify-content: center; }
+.cr-video { width: 100%; height: 100%; object-fit: cover; }
+.cr-avatar { width: 84px; height: 84px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--action); color: var(--on-accent); font: 700 32px var(--font-display); }
+.cr-name { position: absolute; left: 10px; bottom: 10px; background: var(--surface); color: var(--ink); border-radius: 100px; padding: 3px 10px; font-size: var(--fs-small); }
+.cr-bar { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 12px; background: var(--surface); border-top: 1px solid var(--border); }
+.cr-ctl { border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink); border-radius: 100px; padding: 9px 18px; font: 600 var(--fs-body) var(--font-body); cursor: pointer; }
+.cr-ctl[data-lk-enabled="false"] { background: var(--surface-muted); color: var(--ink-muted); }
+.cr-ctl--leave { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
+.cr-center { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 24px; text-align: center; background: var(--page-bg); color: var(--ink); }
+.cr-h { margin: 0; font: 700 var(--fs-header) var(--font-display); }
+.cr-p { margin: 0; max-width: 440px; color: var(--ink-2); }
+.cr-row { display: flex; gap: 10px; }
+.cr-btn { border: none; border-radius: 8px; padding: 10px 22px; background: var(--action); color: var(--on-accent); font-weight: 600; cursor: pointer; }
+.cr-btn--ghost { background: transparent; color: var(--ink-2); border: 1px solid var(--border-strong); }
+
+@media (max-width: 640px) {
+  .cr-grid--2, .cr-grid--3 { grid-template-columns: 1fr; grid-auto-rows: 1fr; }
+  .cr-ctl { padding: 8px 12px; }
+}
+
+/* Non-fatal notice: blocked or missing camera/mic. The room stays connected. */
+.cr-notice { margin: 12px 14px 0; display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-radius: var(--r-sm); background: var(--warning-soft); color: var(--ink); border: 1px solid var(--warning); font-size: var(--fs-small); }
+.cr-notice-x { margin-left: auto; background: none; border: 0; color: var(--ink-muted); font-size: var(--fs-body); cursor: pointer; line-height: 1; }
