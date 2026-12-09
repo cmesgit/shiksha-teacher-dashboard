@@ -39,6 +39,26 @@ export async function deleteAvailability(id) {
 }
 
 // sessions
+// Whole days away (inclusive). Response rows carry `clashes`: sessions still
+// booked inside the range — they are NOT cancelled for you.
+export async function getTimeOff() {
+  return (await api.get("/counseling/counselor/time-off/")).data; // {results}
+}
+export async function addTimeOff(payload) {
+  return (await api.post("/counseling/counselor/time-off/", payload)).data;
+}
+export async function deleteTimeOff(id) {
+  return (await api.delete(`/counseling/counselor/time-off/${id}/`)).data;
+}
+// Your own open slots (works even while you're unlisted) — for rescheduling.
+export async function getOwnSlots(days = 21) {
+  return (await api.get("/counseling/counselor/slots/", { params: { days } })).data;
+}
+export async function rescheduleAppointment(appointmentId, scheduled_at, reason = "") {
+  return (await api.patch(`/counseling/counselor/appointments/${appointmentId}/reschedule/`,
+    { scheduled_at, reason })).data;
+}
+
 export async function getAppointments(params = {}) {
   return (await api.get("/counseling/counselor/appointments/", { params })).data;
 }
