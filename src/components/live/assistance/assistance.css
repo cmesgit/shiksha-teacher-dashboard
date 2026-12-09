@@ -387,3 +387,190 @@
   background: #fff6e5;
   color: #3d2f10;
 }
+
+/* ── private file transfer (RC-018) ───────────────────────────────────────
+ * Same reasoning as everything above: literal colours, because this one
+ * stylesheet is dropped into three app themes whose token names do not
+ * agree, and a `var()` that resolves in one app and not another is how a
+ * heading ends up at body size. The `pt-` prefix keeps it clear of each
+ * app's own live-room classes.
+ *
+ * Panel-width (300px shell), so every rule below assumes a narrow column. */
+
+.pt-wrap {
+  border-top: 1px solid #e3e7ee;
+  padding: 14px 12px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pt-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #14181f;
+}
+
+.pt-note,
+.pt-limit,
+.pt-meta {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #55607a;
+}
+
+.pt-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #35405a;
+}
+
+.pt-field select,
+.pt-file {
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid #c8d0de;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.82rem;
+  background: #ffffff;
+  color: #14181f;
+}
+
+.pt-send,
+.pt-accept,
+.pt-decline {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 650;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.pt-send,
+.pt-accept {
+  background: #1f5fd8;
+  color: #ffffff;
+}
+
+.pt-send:disabled {
+  background: #8ba4d6;
+  cursor: progress;
+}
+
+.pt-decline {
+  background: #ffffff;
+  color: #35405a;
+  border-color: #c8d0de;
+}
+
+.pt-send:focus-visible,
+.pt-accept:focus-visible,
+.pt-decline:focus-visible,
+.pt-field select:focus-visible,
+.pt-file:focus-visible {
+  outline: 3px solid #0b3fa8;
+  outline-offset: 2px;
+}
+
+.pt-card {
+  border: 1px solid #dfe4ec;
+  border-left: 4px solid #8ba4d6;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #fbfcfe;
+}
+
+/* The left edge is a second, non-colour cue only because the heading and the
+ * action labels already say which way the file is going; it never carries
+ * meaning on its own. */
+.pt-card--in { border-left-color: #1f5fd8; }
+.pt-card--done { border-left-color: #1d7a4c; }
+
+.pt-card h5 {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #14181f;
+  overflow-wrap: anywhere;
+}
+
+.pt-warn,
+.pt-problem,
+.pt-scan {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  border-radius: 6px;
+  padding: 7px 9px;
+}
+
+.pt-warn {
+  background: #fdf3e2;
+  color: #6b4505;
+  border: 1px solid #e8c88a;
+}
+
+.pt-problem {
+  background: #fdecec;
+  color: #8a1f1f;
+  border: 1px solid #efb4b4;
+}
+
+.pt-scan {
+  background: #f2f4f8;
+  color: #45506b;
+  border: 1px solid #dfe4ec;
+}
+
+.pt-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pt-bar {
+  position: relative;
+  height: 20px;
+  border-radius: 10px;
+  background: #e7ebf3;
+  overflow: hidden;
+}
+
+.pt-bar > span {
+  display: block;
+  height: 100%;
+  background: #1f5fd8;
+  transition: width 120ms linear;
+}
+
+.pt-bar > em {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #14181f;
+}

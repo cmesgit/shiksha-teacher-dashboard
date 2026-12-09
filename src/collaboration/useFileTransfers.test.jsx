@@ -1,0 +1,294 @@
+/* RC-018 — the engine's observable behaviour.
+ *
+ * What is worth pinning here is ordering and authorization, not plumbing:
+ * that no file byte reaches the network before the server has issued a
+ * `start`, that only the recipient's own verdict is posted, that a stream
+ * which does not match an accepted transfer is never read, and that the
+ * binding handshake answers exactly one asker and never the room.
+ *
+ * @vitest-environment jsdom
+ */
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+
+if (!globalThis.crypto?.subtle) vi.stubGlobal("crypto", webcrypto);
+
+vi.mock("../api/collaborationService", () => ({
+  default: {},
+  MAX_REALTIME_BYTES: 10 * 1024 * 1024,
+  TRANSFER_TOPIC: "shiksha.file.bytes.v1",
+}));
+
+import useFileTransfers from "./useFileTransfers";
+
+const SESSION = "s-session";
+const ME = "me-user";
+const PEER = "peer-user";
+const PEER_IDENTITY = `${PEER}_${SESSION}`;
+
+function makeRoom() {
+  const handlers = new Map();
+  const state = { published: [], streams: [], byteHandler: null };
+  return {
+    state,
+    on(evt, fn) { handlers.set(evt, [...(handlers.get(evt) || []), fn]); },
+    off(evt, fn) { handlers.set(evt, (handlers.get(evt) || []).filter((f) => f !== fn)); },
+    emit(evt, ...args) { (handlers.get(evt) || []).forEach((f) => f(...args)); },
+    registerByteStreamHandler(topic, fn) { state.byteHandler = { topic, fn }; },
+    unregisterByteStreamHandler() { state.byteHandler = null; },
+    localParticipant: {
+      async publishData(payload, options) {
+        state.published.push({
+          msg: JSON.parse(new TextDecoder().decode(payload)),
+          options,
+        });
+      },
+      async streamBytes(options) {
+        state.streams.push(options);
+        return { async write() {}, async close() {} };
+      },
+    },
+  };
+}
+
+function makeActions(over = {}) {
+  return {
+    offerFile: vi.fn(async (body) => ({ id: "t-1", version: 1, ...body })),
+    startTransfer: vi.fn(async () => ({
+      transfer: { id: "t-1", name: "a.pdf", mime: "application/pdf", size_bytes: 4 },
+      stream_id: "stream-1",
+      topic: "shiksha.file.bytes.v1",
+      destination_identity: PEER_IDENTITY,
+      attributes: { v: "1", transfer_id: "t-1", sha256: "0".repeat(64), attempt: "1" },
+    })),
+    readTransfer: vi.fn(async () => null),
+    transferReceipt: vi.fn(async () => ({})),
+    cancelTransfer: vi.fn(async () => ({})),
+    ...over,
+  };
+}
+
+const setup = (over = {}) => {
+  const room = makeRoom();
+  const actions = over.actions || makeActions();
+  const props = {
+    room,
+    sessionId: SESSION,
+    bindingId: "my-binding",
+    currentUserId: ME,
+    transfers: [],
+    actions,
+    enabled: true,
+    ...over,
+  };
+  const view = renderHook((p) => useFileTransfers(p), { initialProps: props });
+  return { room, actions, view, props };
+};
+
+describe("binding discovery", () => {
+  it("answers one asker, privately, with this tab's own binding id", async () => {
+    const { room } = setup();
+    act(() => {
+      room.emit("dataReceived",
+        new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-who" })),
+        { identity: PEER_IDENTITY }, undefined, "astra.v1");
+    });
+    await waitFor(() => expect(room.state.published).toHaveLength(1));
+    const sent = room.state.published[0];
+    expect(sent.msg).toEqual({ v: 1, t: "bind-is", binding_id: "my-binding" });
+    expect(sent.options.destinationIdentities).toEqual([PEER_IDENTITY]);
+  });
+
+  it("never answers data with no attributable sender", async () => {
+    const { room } = setup();
+    act(() => {
+      room.emit("dataReceived",
+        new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-who" })),
+        undefined, undefined, "astra.v1");
+    });
+    expect(room.state.published).toHaveLength(0);
+  });
+
+  it("ignores an unsolicited binding id", async () => {
+    const { room, view } = setup();
+    act(() => {
+      room.emit("dataReceived",
+        new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "forged" })),
+        { identity: PEER_IDENTITY }, undefined, "astra.v1");
+    });
+    expect(view.result.current.knownIdentity(PEER_IDENTITY)).toBeNull();
+  });
+});
+
+describe("offering", () => {
+  it("sends a digest, never bytes, and only after the recipient is reachable", async () => {
+    const { room, actions, view } = setup();
+    // The peer answers the handshake as soon as it is asked.
+    room.on("__never__", () => {});
+    const original = room.localParticipant.publishData;
+    room.localParticipant.publishData = async (payload, options) => {
+      await original(payload, options);
+      const msg = JSON.parse(new TextDecoder().decode(payload));
+      if (msg.t === "bind-who") {
+        room.emit("dataReceived",
+          new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "peer-binding" })),
+          { identity: PEER_IDENTITY }, undefined, "astra.v1");
+      }
+    };
+
+    const file = Object.assign(new Blob([new Uint8Array([1, 2, 3, 4])]), { name: "a.pdf" });
+    await act(async () => {
+      await view.result.current.offerFile({ file, recipientIdentity: PEER_IDENTITY });
+    });
+
+    expect(actions.offerFile).toHaveBeenCalledTimes(1);
+    const body = actions.offerFile.mock.calls[0][0];
+    expect(body.recipientBindingId).toBe("peer-binding");
+    expect(body.sizeBytes).toBe(4);
+    expect(body.sha256).toMatch(/^[0-9a-f]{64}$/);
+    // 🔴 The whole point: nothing opened a byte stream at offer time.
+    expect(room.state.streams).toHaveLength(0);
+  });
+
+  it("refuses to offer when the other tab never answers", async () => {
+    vi.useFakeTimers();
+    const { view } = setup();
+    const file = Object.assign(new Blob([new Uint8Array(4)]), { name: "a.pdf" });
+    const promise = view.result.current
+      .offerFile({ file, recipientIdentity: PEER_IDENTITY })
+      .catch((e) => e.message);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await expect(promise).resolves.toBe("recipient_unreachable");
+    vi.useRealTimers();
+  });
+
+  it("refuses a file over the realtime cap before touching the network", async () => {
+    const { actions, view } = setup();
+    const file = Object.assign(new Blob([new Uint8Array(8)]), { name: "big.bin" });
+    Object.defineProperty(file, "size", { value: 10 * 1024 * 1024 + 1 });
+    await expect(view.result.current.offerFile({ file, recipientIdentity: PEER_IDENTITY }))
+      .rejects.toThrow("too_large");
+    expect(actions.offerFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("receiving", () => {
+  const data = new Uint8Array([9, 9, 9, 9]);
+
+  async function digest() {
+    const d = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function reader(info, chunks) {
+    const seen = { read: false };
+    return {
+      seen,
+      info,
+      withAbortSignal() {
+        return {
+          [Symbol.asyncIterator]() {
+            seen.read = true;
+            let i = 0;
+            return {
+              async next() {
+                if (i >= chunks.length) return { done: true };
+                const value = chunks[i]; i += 1;
+                return { done: false, value };
+              },
+            };
+          },
+        };
+      },
+    };
+  }
+
+  it("verifies, posts the recipient's own receipt and holds the file for Save", async () => {
+    const sha = await digest();
+    const record = {
+      id: "t-1", version: 5, state: "sending", stream_id: "stream-1",
+      sender: { user_id: PEER }, recipient: { user_id: ME },
+      name: "a.pdf", mime: "application/pdf", size_bytes: 4, sha256: sha,
+    };
+    const actions = makeActions({ readTransfer: vi.fn(async () => record) });
+    const { room, view } = setup({ actions });
+
+    const r = reader({
+      id: "stream-1", topic: "shiksha.file.bytes.v1", size: 4,
+      attributes: { v: "1", transfer_id: "t-1", sha256: sha },
+    }, [data]);
+
+    act(() => { room.state.byteHandler.fn(r, { identity: PEER_IDENTITY }); });
+
+    await waitFor(() => expect(actions.transferReceipt).toHaveBeenCalled());
+    expect(actions.transferReceipt.mock.calls[0][1]).toMatchObject({
+      expectedVersion: 5, bytesReceived: 4, sha256: sha, result: "verified",
+    });
+    await waitFor(() => expect(view.result.current.ready["t-1"]).toBeTruthy());
+    expect(view.result.current.ready["t-1"].name).toBe("a.pdf");
+  });
+
+  it("never reads — and never reports on — a stream the server does not vouch for", async () => {
+    const actions = makeActions({
+      readTransfer: vi.fn(async () => ({
+        id: "t-1", version: 5, state: "sending", stream_id: "a-different-stream",
+        sender: { user_id: PEER }, recipient: { user_id: ME },
+        size_bytes: 4, sha256: "0".repeat(64),
+      })),
+    });
+    const { room, view } = setup({ actions });
+    const r = reader({
+      id: "stream-1", topic: "shiksha.file.bytes.v1", size: 4,
+      attributes: { v: "1", transfer_id: "t-1", sha256: "0".repeat(64) },
+    }, [data]);
+
+    act(() => { room.state.byteHandler.fn(r, { identity: PEER_IDENTITY }); });
+    await new Promise((res) => setTimeout(res, 20));
+
+    expect(r.seen.read).toBe(false);
+    expect(actions.transferReceipt).not.toHaveBeenCalled();
+    expect(view.result.current.ready["t-1"]).toBeUndefined();
+  });
+});
+
+describe("sending", () => {
+  beforeEach(() => vi.useRealTimers());
+
+  it("opens the byte stream only after the server's start, and only for an accepted transfer this tab offered", async () => {
+    const { room, actions, view } = setup();
+    const original = room.localParticipant.publishData;
+    room.localParticipant.publishData = async (payload, options) => {
+      await original(payload, options);
+      const msg = JSON.parse(new TextDecoder().decode(payload));
+      if (msg.t === "bind-who") {
+        room.emit("dataReceived",
+          new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "peer-binding" })),
+          { identity: PEER_IDENTITY }, undefined, "astra.v1");
+      }
+    };
+    const file = Object.assign(new Blob([new Uint8Array([1, 2, 3, 4])]), { name: "a.pdf" });
+    await act(async () => {
+      await view.result.current.offerFile({ file, recipientIdentity: PEER_IDENTITY });
+    });
+    expect(room.state.streams).toHaveLength(0);
+
+    const accepted = [{
+      id: "t-1", version: 2, state: "accepted",
+      sender: { user_id: ME }, recipient: { user_id: PEER }, size_bytes: 4,
+    }];
+    await act(async () => { view.rerender({ ...setupProps(room, actions), transfers: accepted }); });
+
+    await waitFor(() => expect(actions.startTransfer).toHaveBeenCalledWith("t-1", 2));
+    await waitFor(() => expect(room.state.streams).toHaveLength(1));
+    expect(room.state.streams[0].destinationIdentities).toEqual([PEER_IDENTITY]);
+    expect(room.state.streams[0].streamId).toBe("stream-1");
+  });
+
+  function setupProps(room, actions) {
+    return {
+      room, sessionId: SESSION, bindingId: "my-binding", currentUserId: ME,
+      transfers: [], actions, enabled: true,
+    };
+  }
+});

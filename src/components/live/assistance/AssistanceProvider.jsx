@@ -26,10 +26,16 @@ import React, {
 } from "react";
 
 import useCollaboration from "../../../hooks/useCollaboration";
+import useFileTransfers from "../../../collaboration/useFileTransfers";
 import collaboration, { CAPABILITIES } from "../../../api/collaborationService";
 
 /** Grant states in which the grant still matters to the UI. */
 const LIVE_STATES = Object.freeze(["requested", "approved", "active", "paused"]);
+
+/** Transfer states that still need a surface. `offered` is the recipient's
+ *  decision, `accepted` the sender's go-ahead, `sending` the bytes. Everything
+ *  else is terminal and terminal is terminal (transfers.py::TRANSITIONS). */
+const TRANSFER_LIVE_STATES = Object.freeze(["offered", "accepted", "sending"]);
 
 /** Terminal states, each of which the host/controller is told about by name. */
 const ENDED_STATES = Object.freeze([
@@ -74,10 +80,21 @@ export function useAssistance() {
   return ctx;
 }
 
+/** The same context, or null where there is no provider.
+ *
+ * Not a convenience: `FilesPanel` is mounted in the student app's 1:1
+ * classroom too, which has no `<AssistanceProvider>` at all. A shared child
+ * that threw there would take down a working room-files panel for a feature
+ * that is not even offered there. */
+export function useAssistanceOptional() {
+  return useContext(AssistanceContext);
+}
+
 /** Exported for tests and for the wrappers' own gating. */
 export function deriveAssistance(snapshot, currentUserId) {
   const grants = Array.isArray(snapshot?.grants) ? snapshot.grants : [];
   const hostBindings = Array.isArray(snapshot?.host_bindings) ? snapshot.host_bindings : [];
+  const transfers = Array.isArray(snapshot?.transfers) ? snapshot.transfers : [];
 
   const mine = (g, side) => g?.[side]?.user_id && g[side].user_id === currentUserId;
   const live = (g) => LIVE_STATES.includes(g?.state);
@@ -114,6 +131,19 @@ export function deriveAssistance(snapshot, currentUserId) {
     ) || null,
 
     liveGrants: grants.filter((g) => live(g) && (mine(g, "controller") || mine(g, "target"))),
+
+    /* Private file transfers this user is in, still in play. The snapshot
+     * already excludes other people's — the server never shows a transfer to
+     * a third party — so this is a shape filter, not an authorization one.
+     *
+     * 🔴 Both directions, one list. A person can be sending one file and
+     * receiving another at the same time (the server allows two active each
+     * way), and a UI that modelled "my transfer" as singular would lose one
+     * of them silently. */
+    transfers: transfers.filter(
+      (t) => TRANSFER_LIVE_STATES.includes(t?.state)
+        && (t?.sender?.user_id === currentUserId || t?.recipient?.user_id === currentUserId),
+    ),
   };
 }
 
@@ -121,6 +151,13 @@ export function AssistanceProvider({
   session,
   participantSid,
   currentUserId,
+  /* The LiveKit room, for the private-transfer engine only.
+   *
+   * 🔴 Optional, and everything above it works without one. Pass it and this
+   * tab can send and receive private files; leave it out (the 1:1 classroom,
+   * tests) and the transfer engine is simply inert. Nothing else in this
+   * provider touches the room — control input has its own transport. */
+  room = null,
   /* The caller's own gate. Stays false until the release gate opens; the
    * backend flags are the real switch, this just avoids the request. */
   enabled = false,
@@ -203,7 +240,53 @@ export function AssistanceProvider({
     resumeIntent: (grantId, expectedVersion) =>
       collaboration.resumeIntent(grantId, expectedVersion)
         .then((g) => { actions.refresh(); return g; }),
-  }), [actions]);
+
+    /* ── private file transfers (RC-018) ──────────────────────────────
+     * Thin on purpose: each is one route plus a refetch, so the snapshot —
+     * not local state — stays the thing the UI renders. A transfer's state
+     * can change for reasons this tab did not cause (the other side
+     * cancelled, control was approved between the two of you, a deadline
+     * elapsed), and only a refetch learns that.
+     *
+     * 🔴 `startTransfer` deliberately does NOT refetch before returning: its
+     * response is one-use and carries the stream binding the caller must use
+     * immediately, so a refresh in front of it would only delay the bytes. */
+    offerFile: ({ recipientBindingId, name, sizeBytes, mime, sha256 }) =>
+      collaboration.offerTransfer({
+        senderBindingId: bindingId, recipientBindingId, name, sizeBytes, mime, sha256,
+      }).then((t) => { actions.refresh(); return t; }),
+
+    decideTransfer: (transferId, accept, expectedVersion) =>
+      collaboration.decideTransfer(transferId, accept, expectedVersion)
+        .then((t) => { actions.refresh(); return t; }),
+
+    startTransfer: (transferId, expectedVersion) =>
+      collaboration.startTransfer(transferId, expectedVersion),
+
+    readTransfer: (transferId) => collaboration.getTransfer(transferId),
+
+    transferReceipt: (transferId, body) =>
+      collaboration.transferReceipt(transferId, body)
+        .then((t) => { actions.refresh(); return t; }),
+
+    cancelTransfer: (transferId, reason) =>
+      collaboration.cancelTransfer(transferId, reason)
+        .then((t) => { actions.refresh(); return t; }),
+  }), [actions, bindingId]);
+
+  /* ── private file transfers (RC-018) ───────────────────────────────────
+   * Mounted here, not in the files panel: a file someone offered you must
+   * keep arriving while you are looking at the chat tab, the people tab or
+   * nothing at all. See useFileTransfers' header. */
+  const fileTransfers = useFileTransfers({
+    room,
+    sessionId: session?.id || null,
+    bindingId,
+    currentUserId,
+    transfers: derived.transfers,
+    actions: composedActions,
+    enabled: enabled && available,
+  });
 
   const value = useMemo(() => ({
     available,
@@ -211,16 +294,22 @@ export function AssistanceProvider({
     error,
     enabled,
     currentUserId,
+    /* The transfer receiver needs it to derive the sender's LiveKit identity
+     * (group_session_token.py: `{user.id}_{session.id}`), which is how it
+     * tells the offered sender from anyone else who can publish. */
+    sessionId: session?.id || null,
     capabilities: CAPABILITIES,
     ...derived,
     ended,
     dismissEnded,
     allowRequests,
     setAllowRequests,
+    fileTransfers,
     actions: composedActions,
   }), [
-    available, bindingId, error, enabled, currentUserId, derived,
-    ended, dismissEnded, allowRequests, setAllowRequests, composedActions,
+    available, bindingId, error, enabled, currentUserId, session?.id, derived,
+    ended, dismissEnded, allowRequests, setAllowRequests, fileTransfers,
+    composedActions,
   ]);
 
   return (
