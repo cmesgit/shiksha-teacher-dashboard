@@ -64,8 +64,8 @@ export default function ExpertBookings() {
   const [cancelFor, setCancelFor] = useState(null);
   const [standing, setStanding] = useState(null);
 
-  const load = useCallback(() => {
-    setLoading(true);
+  const load = useCallback((quiet = false) => {
+    if (!quiet) setLoading(true);
     Promise.all([
       api.get("/skill/teacher/sessions/"),
       api.get("/skill/teacher/availability/"),
@@ -126,6 +126,10 @@ export default function ExpertBookings() {
     await api.post(`/skill/teacher/sessions/${s.id}/confirm/`);
     setSessions((ss) => ss.map((x) => (x.id === s.id ? { ...x, status: "confirmed" } : x)));
     showToast("Session confirmed.");
+    // Refetch: the server's policy fields (late_if_cancelled…) change once a
+    // request becomes a booking, and the optimistic patch above can't know
+    // them — the Cancel dialog would otherwise say "not a strike" when it is.
+    load(true);
   });
 
   const decline = (s) => act(s.id, "declining", async () => {
@@ -271,7 +275,8 @@ export default function ExpertBookings() {
                 <span className={`eb-tag ${s.refund_received_at ? "eb-tag--completed" : "eb-tag--cancelled"}`}>
                   {s.refund_received_at ? "Refund received" : "Refund owed"}
                 </span>
-              ) : (
+              ) : (s.status === "completed" || isPaid) && (
+                // A session that never happened owes nothing — no "Payment pending".
                 <span className={`eb-tag ${isPaid ? "eb-tag--completed" : "eb-tag--pending"}`}>
                   {isPaid ? "Paid" : "Payment pending"}
                 </span>
