@@ -230,6 +230,143 @@ export const terminateGrant = (grantId, reason, expectedVersion) =>
     reason, expected_version: expectedVersion,
   });
 
+/* ── private file transfers (RC-017's routes, RC-018's caller) ───────── */
+
+/** The LiveKit byte-stream topic every private transfer uses. Must match
+ *  `sessions_app/collaboration/transfers.py::TOPIC` exactly — a stream on any
+ *  other topic is not this feature and the receiver never sees it. */
+export const TRANSFER_TOPIC = "shiksha.file.bytes.v1";
+
+/** The realtime cap, mirrored from the server. Anything bigger is offered as
+ *  a DURABLE transfer (RC-019) instead: uploaded to quarantine storage and
+ *  virus-scanned before the recipient can download it. Whether durable is
+ *  available at all is the server's call — an offer it cannot take comes
+ *  back 422 `unsupported_mode`, and the panel says so in words. */
+export const MAX_REALTIME_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Offer one file to one person. Metadata only — this plane never carries a
+ * byte of the file, and the digest must already be computed over the real
+ * bytes (the recipient re-computes it and the server compares).
+ */
+export const offerTransfer = ({
+  senderBindingId, recipientBindingId, name, sizeBytes, mime, sha256,
+  mode = "realtime",
+}) => request("post", "/transfers/", {
+  sender_binding_id: senderBindingId,
+  recipient_binding_id: recipientBindingId,
+  name,
+  size_bytes: sizeBytes,
+  ...(mime ? { mime } : {}),
+  sha256,
+  mode,
+});
+
+/** Sender or recipient only; 404 to everyone else, including a made-up id. */
+export const getTransfer = (transferId) =>
+  request("get", "/transfers/" + transferId + "/");
+
+/** The recipient's Accept or Reject. Only the recipient may call it. */
+export const decideTransfer = (transferId, accept, expectedVersion) =>
+  request("post", "/transfers/" + transferId + "/decision/", {
+    accept, expected_version: expectedVersion,
+  });
+
+/**
+ * The sender begins. One use only — the response is the ONLY source of the
+ * stream id, topic and destination identity, and none of them may be guessed
+ * or reused from an earlier attempt.
+ *
+ * Returns `{transfer, stream_id, topic, destination_identity, attributes}`.
+ */
+export const startTransfer = (transferId, expectedVersion) =>
+  request("post", "/transfers/" + transferId + "/start/", {
+    expected_version: expectedVersion,
+  });
+
+/**
+ * The recipient's verdict, and the only way a transfer becomes `received`.
+ * The server compares `bytes_received` AND `sha256` against the offer, so a
+ * receipt is a claim it checks, not one it believes.
+ */
+export const transferReceipt = (transferId, {
+  expectedVersion, bytesReceived, sha256, result, reason,
+}) => request("post", "/transfers/" + transferId + "/receipt/", {
+  expected_version: expectedVersion,
+  bytes_received: bytesReceived,
+  sha256,
+  result,
+  ...(reason ? { reason } : {}),
+});
+
+/**
+ * Either party stops it. Deliberately carries no `expected_version`: stop
+ * wins, so a stale version must never be the reason a cancel fails. Replaying
+ * it is harmless — cancelled stays cancelled.
+ */
+export const cancelTransfer = (transferId, reason = "user_cancel") =>
+  request("post", "/transfers/" + transferId + "/cancel/", { reason });
+
+/* ── durable transfers (RC-019) ──────────────────────────────────────── */
+
+/** Short-lived upload URLs for the named parts (at most 20 per call). Each URL
+ *  writes exactly one part of exactly this upload, for five minutes. */
+export const transferUploadParts = (transferId, partNumbers) =>
+  request("post", "/transfers/" + transferId + "/upload-parts/", {
+    part_numbers: partNumbers,
+  });
+
+/** Stitch the parts and quarantine the file for its virus scan. The server
+ *  re-measures every part and hashes the file itself; the ETags only say
+ *  which parts to join. */
+export const transferUploadComplete = (transferId, parts, expectedVersion) =>
+  request("post", "/transfers/" + transferId + "/upload-complete/", {
+    parts, expected_version: expectedVersion,
+  });
+
+/**
+ * PUT one part's bytes to the URL `transferUploadParts` gave. Deliberately
+ * NOT through the axios client: the URL is itself the authority (a signed
+ * token, or a presigned bucket URL), so no cookie, CSRF token or
+ * Idempotency-Key may ride along — a bucket would reject the extra headers,
+ * and sending cookies to it would leak them. Returns the part's ETag.
+ */
+export async function putTransferPart(url, blob, { signal } = {}) {
+  const res = await fetch(url, {
+    method: "PUT", body: blob, credentials: "omit", signal,
+    headers: { "Content-Type": "application/octet-stream" },
+  });
+  if (!res.ok) {
+    let body = null;
+    try { body = await res.json(); } catch { /* a bucket answers in XML */ }
+    throw new CollaborationError({
+      code: body?.code || "part_upload_failed",
+      detail: body?.detail || "A part of the file could not be uploaded.",
+      status: res.status,
+    });
+  }
+  let etag = (res.headers.get("ETag") || "").replace(/"/g, "");
+  if (!etag) {
+    try { etag = (await res.json())?.etag || ""; } catch { /* no body */ }
+  }
+  if (!etag) {
+    throw new CollaborationError({
+      code: "etag_unreadable",
+      detail: "The upload finished but its receipt could not be read.",
+      status: res.status,
+    });
+  }
+  return etag;
+}
+
+/** Where the recipient's browser goes to download a scanned-clean file. The
+ *  server re-checks everything on every request; a plain navigation carries
+ *  the session cookie, and the response is always an attachment. */
+export const transferDownloadUrl = (transferId) => {
+  const base = (api.defaults?.baseURL || "").replace(/\/$/, "");
+  return base + BASE + "/transfers/" + transferId + "/download/";
+};
+
 /* 🔴 There is deliberately no activate(), resume() or lease() here.
  * Those are DEVICE routes: they need a device token and a DPoP proof, and
  * the server refuses a cookie on them. Only the companion can open an
@@ -246,5 +383,8 @@ export default {
   getWsTicket, createHostBinding, getHostBinding, setAllowRequests,
   stopSharing, listDevices, unlinkDevice, confirmPairing, requestControl,
   getGrant, decideGrant, pauseGrant, resumeIntent, terminateGrant,
-  CollaborationError, CAPABILITIES,
+  offerTransfer, getTransfer, decideTransfer, startTransfer, transferReceipt,
+  cancelTransfer, transferUploadParts, transferUploadComplete, putTransferPart,
+  transferDownloadUrl,
+  CollaborationError, CAPABILITIES, TRANSFER_TOPIC, MAX_REALTIME_BYTES,
 };

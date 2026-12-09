@@ -22,7 +22,39 @@ import React, { useCallback, useState } from "react";
 import { useAssistance } from "./AssistanceProvider";
 import CompanionSetupDialog from "./CompanionSetupDialog";
 
-export function AssistanceMenu({ canUseAssistance = true }) {
+/**
+ * Which kind of computer this browser is on, for WORDING only — never for
+ * authorization (the server decides every request).
+ *
+ * 🔴 The companion exists for Windows only. On Linux the desktop decides:
+ * COSMIC's portal offers ScreenCast but no RemoteDesktop, so a Linux PC
+ * cannot be controlled the permissioned way (owner decision 2026-12-09:
+ * view-only; docs/architecture/shiksha-remote/LINUX-TARGET.md). Viewing is
+ * already the room's own Share screen, which uses the same portal. Offering
+ * "Set up remote assistance" there sent people to install an app that does
+ * not exist for their computer.
+ *
+ * "unknown" keeps the original behaviour: guessing wrong must never hide the
+ * setup from a Windows user.
+ */
+export function companionPlatform(nav = typeof navigator !== "undefined" ? navigator : null) {
+  if (!nav) return "unknown";
+  const hint = (nav.userAgentData?.platform || nav.platform || "").toLowerCase();
+  const ua = (nav.userAgent || "").toLowerCase();
+  if (hint.startsWith("win") || ua.includes("windows nt")) return "windows";
+  if (ua.includes("android") || /iphone|ipad|ipod/.test(ua)) return "mobile";
+  if (hint.includes("mac") || ua.includes("mac os x")) return "mac";
+  if (hint.includes("linux") || hint.includes("chrome os") || ua.includes("linux") || ua.includes("cros")) return "linux";
+  return "unknown";
+}
+
+const VIEW_ONLY_TEXT = {
+  linux: "Remote control works on Windows computers for now. On this computer, use Share screen: people can watch your screen but not control it.",
+  mac: "Remote control works on Windows computers for now. On this Mac, use Share screen: people can watch your screen but not control it.",
+  mobile: "Remote control works on Windows computers for now. People can still watch if you share your screen.",
+};
+
+export function AssistanceMenu({ canUseAssistance = true, platform = companionPlatform() }) {
   const {
     available, bindingId, myHostBinding, hosts, active, outgoing,
     allowRequests, setAllowRequests, capabilities, actions,
@@ -53,7 +85,11 @@ export function AssistanceMenu({ canUseAssistance = true }) {
 
   return (
     <div className="sa-menu">
-      {!myHostBinding ? (
+      {!myHostBinding && VIEW_ONLY_TEXT[platform] ? (
+        <span className="sa-note" role="note">{VIEW_ONLY_TEXT[platform]}</span>
+      ) : null}
+
+      {!myHostBinding && !VIEW_ONLY_TEXT[platform] ? (
         <button
           type="button"
           className="sa-btn"

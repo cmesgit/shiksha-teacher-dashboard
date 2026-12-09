@@ -587,6 +587,9 @@ export default function GroupSessionClassroomUI({
     <AssistanceProvider
       session={{ kind: "group", id: session?.id }}
       participantSid={room?.localParticipant?.sid || null}
+      /* RC-018: the private-transfer engine needs the room to open and
+       * read byte streams. Nothing else in the provider touches it. */
+      room={room}
       currentUserId={myUserId}
       enabled={
         import.meta.env.VITE_ASSISTANCE_ENABLED === "true"

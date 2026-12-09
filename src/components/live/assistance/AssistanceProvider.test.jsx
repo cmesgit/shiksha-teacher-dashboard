@@ -15,6 +15,13 @@ vi.mock("../../../api/collaborationService", () => ({
     "keyboard.physical", "keyboard.text",
   ],
   CollaborationError: class CollaborationError extends Error {},
+  /* RC-018 pulled `useFileTransfers` into the provider's import graph, and it
+   * reads these two from the service module. A mock that omits an export the
+   * graph needs fails at import time, with a message about the mock rather
+   * than about the code — so they are listed, not because this file tests
+   * transfers. */
+  MAX_REALTIME_BYTES: 10 * 1024 * 1024,
+  TRANSFER_TOPIC: "shiksha.file.bytes.v1",
 }));
 
 import { deriveAssistance, endedText } from "./AssistanceProvider";
