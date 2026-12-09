@@ -22,6 +22,23 @@ import {
 import { Track } from "livekit-client";
 import "./counsellingRoom.css";
 
+// A refused or missing camera/microphone is NOT a reason to leave the room:
+// the student can still see and hear the counsellor, and can turn devices on
+// later. LiveKit reports those failures through onError too, and treating
+// every onError as fatal swapped the room for the error screen — which
+// unmounted LiveKitRoom and disconnected them (found on dev 2026-12-09, a
+// browser with camera access blocked: "Client initiated disconnect").
+const DEVICE_ERRORS = new Set([
+  "NotAllowedError", "NotFoundError", "NotReadableError", "OverconstrainedError",
+  "SecurityError", "AbortError",
+]);
+const isDeviceError = (e) =>
+  DEVICE_ERRORS.has(e?.name) || /permission|device|getUserMedia|NotAllowed/i.test(e?.message || "");
+
+const DEVICE_NOTICE =
+  "Your camera or microphone isn't available — you can still see and hear your session. " +
+  "To use them, allow access in your browser's address bar, then press Mic or Camera.";
+
 const fmtTime = (iso) =>
   new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
 
@@ -66,6 +83,7 @@ function Tiles({ counterpart }) {
 export default function CounsellingRoom({ join, onLeave, title = "Counselling session" }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let off = false;
@@ -112,8 +130,18 @@ export default function CounsellingRoom({ join, onLeave, title = "Counselling se
         video
         audio
         onDisconnected={onLeave}
-        onError={(e) => setError(e?.message || "Lost connection to the room.")}
+        onMediaDeviceFailure={() => setNotice(DEVICE_NOTICE)}
+        onError={(e) => {
+          if (isDeviceError(e)) setNotice(DEVICE_NOTICE);
+          else setError(e?.message || "Lost connection to the room.");
+        }}
       >
+        {notice && (
+          <div className="cr-notice" role="status">
+            {notice}
+            <button type="button" className="cr-notice-x" aria-label="Dismiss" onClick={() => setNotice("")}>×</button>
+          </div>
+        )}
         <Tiles counterpart={data.counterpart} />
         <div className="cr-bar">
           <TrackToggle source={Track.Source.Microphone} className="cr-ctl">Mic</TrackToggle>
