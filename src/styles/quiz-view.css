@@ -16,7 +16,7 @@
   align-items: center;
   gap: 4px;
   background: var(--primary);
-  color: #fff;
+  color: var(--on-accent);
   border: none;
   border-radius: var(--r-sm);
   padding: 6px 16px;
@@ -122,8 +122,8 @@
 
 .qv-question-count {
   font-size: 12px;
-  color: #38b89a;
-  background: #e6f9f5;
+  color: var(--quiz-mint);
+  background: var(--quiz-mint-soft);
   border-radius: var(--r-pill);
   padding: 3px 12px;
   font-weight: 600;
@@ -138,7 +138,7 @@
 }
 
 .qv-question-block {
-  background: #f0f0f0;
+  background: var(--chip-neutral-soft);
   border-radius: var(--r-md);
   padding: 14px 20px;
   border: 1.5px solid transparent;
@@ -162,7 +162,7 @@
 }
 
 .qv-q-num {
-  color: #38b89a;
+  color: var(--quiz-mint);
   margin-right: 5px;
 }
 
@@ -180,7 +180,7 @@
   gap: 6px;
   font-size: 13px;
   color: var(--ink-2);
-  background: #e8e8e8;
+  background: var(--border);
   border: 1.5px solid transparent;
   border-radius: var(--r-md);
   padding: 6px 14px;
@@ -189,7 +189,7 @@
 }
 
 .qv-option input[type="radio"] {
-  accent-color: #38b89a;
+  accent-color: var(--quiz-mint);
   margin: 0;
   width: 14px;
   height: 14px;
@@ -197,14 +197,14 @@
 }
 
 .qv-option-answer {
-  background: #d4f5ec;
-  border-color: #38b89a;
-  color: #1a7a61;
+  background: var(--quiz-mint-tint);
+  border-color: var(--quiz-mint);
+  color: var(--quiz-mint-ink);
   font-weight: 600;
 }
 
 .qv-check-icon {
-  color: #38b89a;
+  color: var(--quiz-mint);
   font-size: 15px;
   flex-shrink: 0;
 }
@@ -214,8 +214,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #d4f5ec;
-  color: #1a7a61;
+  background: var(--quiz-mint-tint);
+  color: var(--quiz-mint-ink);
   font-size: 12px;
   border-radius: var(--r-md);
   padding: 5px 14px;
@@ -237,8 +237,8 @@
 }
 
 .qv-view-submission-btn {
-  background: #38b89a;
-  color: #fff;
+  background: var(--quiz-mint);
+  color: var(--on-accent);
   border: none;
   border-radius: var(--r-pill);
   padding: 10px 36px;
@@ -247,4 +247,4 @@
   cursor: pointer;
   transition: background 0.2s;
 }
-.qv-view-submission-btn:hover { background: #2ea688; }
+.qv-view-submission-btn:hover { background: var(--quiz-mint-hover); }
