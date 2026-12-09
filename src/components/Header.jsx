@@ -35,7 +35,7 @@ const DATE_FMT = { weekday: "long", day: "numeric", month: "long", year: "numeri
 export default function Header({ onMenuClick, isExpertPage, titleOverride }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { teacherInfo, hasRole } = useAuth();
+  const { teacherInfo } = useAuth();
   const isSkillActive = teacherInfo?.active_track === "skill";
 
   // A PURE counsellor — COUNSELOR role and no teacher identity at all — now
@@ -47,7 +47,9 @@ export default function Header({ onMenuClick, isExpertPage, titleOverride }) {
   // Scoped narrowly on purpose: `teacherInfo` is non-null for ANY account with
   // a teacher identity, including a counsellor who also teaches, so every
   // existing user keeps exactly today's header.
-  const pureCounsellor = hasRole("COUNSELOR") && !teacherInfo;
+  // Since D6 an APPLICANT (no role yet) reaches it too, so the test is "no
+  // teacher identity" alone — the teacher-gated routes guarantee teacherInfo.
+  const pureCounsellor = !teacherInfo;
 
   const title = titleOverride || (isExpertPage ? "Skill Development" : pageTitleFor(pathname));
   const todayLong = new Date().toLocaleDateString("en-GB", DATE_FMT);
