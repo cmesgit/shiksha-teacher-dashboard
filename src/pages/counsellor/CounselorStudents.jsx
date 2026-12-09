@@ -111,7 +111,8 @@ export default function CounselorStudents() {
             <button
               key={s.id}
               className="co-card co-card--row"
-              onClick={() => s.lastId && navigate(`/teacher/counsellor/appointments/${s.lastId}`)}
+              // The whole file (every session + notes), not just the last one.
+              onClick={() => navigate(`/teacher/counsellor/students/${s.id}`)}
             >
               <div className="co-avatar">{s.name.slice(0, 1)}</div>
               <div className="co-card-main">
