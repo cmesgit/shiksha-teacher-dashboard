@@ -34,6 +34,12 @@ export default function QuizView() {
   }, [quizId]);
 
   const getAnswerText = (q) => {
+    // The teacher serializer marks the answer as choices[].is_correct; it has
+    // no `answer` field, so the legacy lookup below found nothing and this
+    // screen never showed a correct answer.
+    const correct = (q.choices || []).find((c) => c.is_correct);
+    if (correct) return (correct.text || "").trim();
+
     const answer = q.answer?.toLowerCase().trim();
 
     const answerIndex = optionLabels.indexOf(answer);
@@ -120,8 +126,9 @@ export default function QuizView() {
                   <div className="qv-options-row">
                     {(q.options || q.choices || []).map((opt, optIndex) => {
                       const optText = (opt.text || opt).trim();
-                      const isAnswer =
-                        optText.toLowerCase() === answerText.toLowerCase();
+                      const isAnswer = typeof opt === "object" && "is_correct" in opt
+                        ? Boolean(opt.is_correct)
+                        : optText.toLowerCase() === answerText.toLowerCase();
                       return (
                         <label
                           className={`qv-option ${isAnswer ? "qv-option-answer" : ""}`}

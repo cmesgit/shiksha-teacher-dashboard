@@ -50,7 +50,9 @@ export default function QuizAnalytics() {
         setData((prev) => (prev ? { ...prev, _reminderDetail: res.data.detail } : prev));
       }
     } catch (err) {
-      showToast({ type: "error", message: err.response?.data?.detail || "Failed to send reminder." });
+      showToast({ type: "error", message: err.response?.data?.detail
+        || (Array.isArray(err.response?.data) ? err.response.data.join(" ") : null)
+        || "Failed to send reminder." });
     } finally {
       setReminding(false);
     }
