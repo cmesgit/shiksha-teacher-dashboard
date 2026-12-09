@@ -10,6 +10,13 @@
  * POST /skill/teacher/sessions/<id>/reschedule/           → propose new time
  * POST /skill/teacher/sessions/<id>/report-no-show/
  * PUT  /skill/teacher/sessions/<id>/note/
+ * GET  /skill/teacher/dashboard/                         → `standing` (strikes)
+ *
+ * Cancellation policy (backend skills/cancellation.py): cancelling a
+ * confirmed session inside your own notice window, or a learner reporting
+ * that you never started the class, is a strike. 2 in 30 days shows
+ * "Cancels often" on your profile; 3 hides you from the directory for 14
+ * days. The server decides `late_if_cancelled`; this screen only says it.
  */
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
@@ -54,6 +61,8 @@ export default function ExpertBookings() {
   const [proposeFor, setProposeFor] = useState(null);
   const [noShowFor, setNoShowFor] = useState(null);
   const [noteFor, setNoteFor] = useState(null);
+  const [cancelFor, setCancelFor] = useState(null);
+  const [standing, setStanding] = useState(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -67,13 +76,22 @@ export default function ExpertBookings() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
+    // Separate, so a failure here never blanks the bookings themselves.
+    api.get("/skill/teacher/dashboard/")
+      .then((r) => setStanding(r.data?.standing || null))
+      .catch(() => {});
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
   const requests = sessions.filter((s) => s.status === "requested");
   const upcoming = sessions.filter((s) => s.status === "confirmed" || s.status === "needs_reconfirmation");
-  const past = sessions.filter((s) => s.status === "completed");
+  // Past also holds sessions that ended without being taught — cancelled
+  // after you accepted them, or reported as a no-show by the student — so a
+  // strike or a refund you owe is visible where you'd look for it.
+  const past = sessions.filter((s) => s.status === "completed"
+    || (s.status === "cancelled" && s.cancelled_by)
+    || (s.status === "lapsed" && s.teacher_no_show));
 
   const openChat = (sess) => navigate("/teacher/expert/inbox", {
     state: { learnerId: sess.learner?.id, learnerName: sess.learner?.name },
@@ -141,6 +159,8 @@ export default function ExpertBookings() {
           <div className="sk-head__title">Bookings</div>
         </div>
       </div>
+
+      <StandingBanner standing={standing} />
 
       <div className="eb-seg">
         <button className={`eb-seg__btn ${tab === "requests" ? "is-active" : ""}`} onClick={() => setTab("requests")}>
@@ -212,6 +232,9 @@ export default function ExpertBookings() {
               <div className="eb-actions">
                 {!awaiting && <button className="eb-btn eb-btn--primary" onClick={() => startClass(s)}><Icon.vid size={13} /> Start session</button>}
                 {!awaiting && <button className="eb-btn eb-btn--outline" onClick={() => setProposeFor(s)}>Reschedule</button>}
+                {!awaiting && !s.live && (
+                  <button className="eb-btn eb-btn--outline" disabled={!!busy} onClick={() => setCancelFor(s)}>Cancel</button>
+                )}
                 {!isPaid && (
                   <button className="eb-btn eb-btn--outline" disabled={!!busy} onClick={() => markPaid(s)}>
                     {busy === "marking-paid" ? "Marking…" : "Mark as paid"}
@@ -238,18 +261,28 @@ export default function ExpertBookings() {
                 <div className="eb-topic">{s.note || "1-on-1 session"}</div>
                 <div className="eb-meta">{name} · {fmtWhen(s.scheduled_for)} · {fmtRupees(s.amount)}, direct to you</div>
                 {s.no_show && <div className="eb-noShowTag">No-show reported</div>}
+                {pastOutcome(s) && <div className={`eb-outcome${s.strike ? " is-strike" : ""}`}>{pastOutcome(s)}</div>}
+                {s.cancel_reason && <div className="eb-outcome">&ldquo;{s.cancel_reason}&rdquo;</div>}
               </div>
-              <span className="eb-tag eb-tag--completed">Completed</span>
-              <span className={`eb-tag ${isPaid ? "eb-tag--completed" : "eb-tag--pending"}`}>
-                {isPaid ? "Paid" : "Payment pending"}
-              </span>
+              {s.status === "completed"
+                ? <span className="eb-tag eb-tag--completed">Completed</span>
+                : <span className="eb-tag eb-tag--cancelled">{s.status === "lapsed" ? "Not held" : "Cancelled"}</span>}
+              {s.refund_due ? (
+                <span className={`eb-tag ${s.refund_received_at ? "eb-tag--completed" : "eb-tag--cancelled"}`}>
+                  {s.refund_received_at ? "Refund received" : "Refund owed"}
+                </span>
+              ) : (
+                <span className={`eb-tag ${isPaid ? "eb-tag--completed" : "eb-tag--pending"}`}>
+                  {isPaid ? "Paid" : "Payment pending"}
+                </span>
+              )}
               <div className="eb-actions">
-                {!isPaid && (
+                {!isPaid && s.status === "completed" && (
                   <button className="eb-btn eb-btn--outline" disabled={!!busy} onClick={() => markPaid(s)}>
                     {busy === "marking-paid" ? "Marking…" : "Mark as paid"}
                   </button>
                 )}
-                {!s.no_show && <button className="eb-btn eb-btn--outline" onClick={() => setNoShowFor(s)}>Report no-show</button>}
+                {!s.no_show && s.status === "completed" && <button className="eb-btn eb-btn--outline" onClick={() => setNoShowFor(s)}>Report no-show</button>}
                 <button className="eb-link" onClick={() => setNoteFor(s)}>{s.teacher_note ? "● Notes" : "+ Note"}</button>
               </div>
             </div>
@@ -265,6 +298,19 @@ export default function ExpertBookings() {
         onProposed={() => { setProposeFor(null); load(); showToast("New time proposed to the student."); }}
       />
 
+      <CancelModal
+        key={cancelFor?.id}
+        session={cancelFor}
+        onClose={() => setCancelFor(null)}
+        onCancelled={(res) => {
+          setCancelFor(null);
+          load();
+          showToast(res?.late_cancel
+            ? "Session cancelled. It was inside your notice window, so it counts as a strike."
+            : "Session cancelled. The student has been told.");
+        }}
+      />
+
       <NoteModal key={noteFor?.id} session={noteFor} onClose={() => setNoteFor(null)} onSaved={(note) => {
         setSessions((ss) => ss.map((x) => (x.id === noteFor.id ? { ...x, teacher_note: note } : x)));
         setNoteFor(null);
@@ -273,7 +319,7 @@ export default function ExpertBookings() {
       <ConfirmDialog
         dialog={noShowFor ? {
           title: "Report no-show?",
-          message: `This forfeits the session — you're paid in full and the slot is released. This can't be undone.`,
+          message: `This forfeits the session — you're paid in full and the slot is released. It also counts as a missed session on the student's record. This can't be undone.`,
           confirmLabel: "Report no-show",
           danger: true,
           tone: "skill",
@@ -282,6 +328,95 @@ export default function ExpertBookings() {
         onClose={() => setNoShowFor(null)}
       />
     </div>
+  );
+}
+
+function pastOutcome(s) {
+  if (s.teacher_no_show) return "The student reported that you didn't start the class — a strike.";
+  if (s.status !== "cancelled") return null;
+  if (s.cancelled_by === "expert") {
+    return s.late_cancel ? "You cancelled inside your notice window — a strike." : "You cancelled with enough notice.";
+  }
+  if (s.cancelled_by === "learner") {
+    return s.late_cancel ? "The student cancelled late (inside your notice window)." : "The student cancelled with enough notice.";
+  }
+  return null;
+}
+
+function StandingBanner({ standing }) {
+  if (!standing || standing.strikes === 0) return null;
+  const until = standing.hidden_until
+    ? new Date(standing.hidden_until).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+    : null;
+  return (
+    <div className={`eb-standing${until ? " is-hidden" : ""}`} role="status">
+      {until ? (
+        <><strong>You're hidden from the directory until {until}.</strong> You've had {standing.strikes} late
+          cancellations or missed sessions in the last 30 days. Existing bookings are unaffected.</>
+      ) : standing.cancels_often ? (
+        <><strong>Your profile shows &ldquo;Cancels often&rdquo;.</strong> {standing.strikes} strikes in the last
+          30 days; at {standing.hide_at} you'll be hidden from the directory for 14 days.</>
+      ) : (
+        <>{standing.strikes} strike in the last 30 days. At {standing.warn_at}, your profile shows
+          &ldquo;Cancels often&rdquo;; at {standing.hide_at}, you're hidden from the directory for 14 days.</>
+      )}
+    </div>
+  );
+}
+
+function CancelModal({ session, onClose, onCancelled }) {
+  // Keyed on session.id at the call site — see ProposeModal's comment.
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (!session) return null;
+
+  const late = Boolean(session.late_if_cancelled);
+  const paid = session.payment_status === "paid";
+
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true); setErr("");
+    try {
+      const res = await api.post(`/skill/teacher/sessions/${session.id}/decline/`, { reason });
+      onCancelled(res.data);
+    } catch (e) {
+      setErr(extractError(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SkillModal open onClose={onClose} title="Cancel this session?">
+      <p className="eb-modalSub">
+        &ldquo;{session.note || "1-on-1 session"}&rdquo; with {session.learner?.name} · {fmtWhen(session.scheduled_for)}
+      </p>
+      <div className={`eb-policy ${late ? "is-late" : ""}`}>
+        {late ? (
+          <><strong>This counts as a strike.</strong> The session starts within your {session.notice_hours}-hour
+            notice window. 2 strikes in 30 days shows &ldquo;Cancels often&rdquo; on your profile; 3 hide you
+            from the directory for 14 days. Moving it with &ldquo;Reschedule&rdquo; instead does not count.</>
+        ) : (
+          <>You're outside your {session.notice_hours}-hour notice window, so this is not a strike.</>
+        )}
+        {paid && <> The student has paid, so you'll need to refund them.</>}
+      </div>
+      <textarea
+        className="eb-textarea"
+        placeholder="Tell the student why (optional, they'll see this)"
+        value={reason}
+        maxLength={500}
+        onChange={(e) => setReason(e.target.value)}
+        rows={3}
+      />
+      {err && <div className="eb-error">{err}</div>}
+      <div className="eb-modalActions">
+        <button className="eb-btn eb-btn--outline" onClick={onClose} disabled={busy}>Keep session</button>
+        <button className="eb-btn eb-btn--danger" onClick={submit} disabled={busy}>
+          {busy ? "Cancelling…" : late ? "Cancel anyway" : "Cancel session"}
+        </button>
+      </div>
+    </SkillModal>
   );
 }
 
