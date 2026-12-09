@@ -340,10 +340,10 @@ export default function Quizzes() {
   const handleView = (quiz) => {
     // Same reason as handleDelete: on is_published this would route every
     // quiz to the draft preview once the mirror is retired.
-    // The full view is owner-only on the server; a co-teacher's quiz opens
-    // the preview, which any teacher of the subject may read.
+    // Any current teacher of the subject may read the full view now (it was
+    // owner-only, which is why co-teachers used to land on the preview).
     navigate(
-      quiz.is_assigned && quiz.is_owner !== false
+      quiz.is_assigned
         ? `/teacher/quizzes/${quiz.id}`
         : `/teacher/quizzes/${quiz.id}/draft`
     );
