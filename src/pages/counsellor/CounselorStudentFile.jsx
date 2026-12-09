@@ -6,7 +6,7 @@
 // counsellor had no way to read what they wrote three sessions ago without
 // hunting through History.
 //
-// NO NEW ENDPOINT, same reasoning as CounselorStudents.jsx: GET
+// No new endpoint, same reasoning as CounselorStudents.jsx: GET
 // /counselor/appointments/ is already scoped to the acting counsellor, and
 // notes come from the existing per-appointment notes route.
 

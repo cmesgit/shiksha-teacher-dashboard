@@ -3,7 +3,7 @@
  *
  * Matches Academy Dashboard.dc.html lines 560–595:
  *   maroon (--side-bg #5c1515) chrome · brand header · "TEACHING" selector
- *   well · sectioned nav (TEACH / CONTENT / LIVE / CONNECT) · user footer.
+ *   well · sectioned nav (teach / content / live / connect) · user footer.
  *
  * Styling lives in styles/academySidebar.css — same geometry as the student
  * app's sidebar, recoloured purely by --side-bg / --side-accent, which is why

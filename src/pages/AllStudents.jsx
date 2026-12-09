@@ -1,7 +1,7 @@
 /**
  * AllStudents.jsx
  *
- * HOW THIS PAGE WORKS:
+ * How this page works:
  *
  * 1. On mount (useEffect), we call GET /courses/teacher/all-students/
  *    → This returns all students across all the teacher's classes
@@ -33,7 +33,7 @@
  * same Avg(score/quiz.total_marks*100) definition `build_progress_stats`
  * already uses for a single learner) — shown alongside `enrolled_at`.
  *
- * ONE ROW = ONE STUDENT, NOT ONE ACCOUNT. This app is multi-profile: a parent
+ * ONE ROW = one student, not one account. This app is multi-profile: a parent
  * with three enrolled children is one login and three students, so several
  * rows can share the same `email`/`account_id`/`username`. `student.id` is the
  * learner-profile id (the student), which is why it — and never the email — is

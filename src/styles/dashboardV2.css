@@ -3,7 +3,7 @@
    ═══════════════════════════════════════════════════════════════════════
    Spec: design_handoff_dashboards_v2/README.md (§ Design tokens, § Layout).
 
-   NO LITERAL HEX VALUES. Every colour resolves through shared/tokens.css, so
+   No literal hex values. Every colour resolves through shared/tokens.css, so
    the dark block there repaints this file with no extra rules. The check:
      grep -n "#[0-9a-fA-F]\{6\}" src/styles/dashboardV2.css   → nothing.
 
@@ -513,7 +513,7 @@
 /* ── Stat tiles + offline banner (design_handoff_dashboards_v2) ───────────
    Spec: "Dashboard Home.dc.html" :83 (offline) and :94 (the four tiles).
 
-   ⚠ The design gates the stat row behind `layout: Board` via --stats-d, and
+   Note: The design gates the stat row behind `layout: Board` via --stats-d, and
    Board is NOT implemented here (see the note above). Rendering the tiles
    only in Board would mean shipping them to nobody, since nothing in the app
    switches layouts — there is no toggle, and inventing one is a product

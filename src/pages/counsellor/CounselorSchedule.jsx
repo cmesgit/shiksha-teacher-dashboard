@@ -59,7 +59,7 @@ export default function CounselorSchedule() {
     week: upcoming.filter((a) => inFilter(a, "week")).length,
   };
 
-  // ⚠ This screen CRASHED on every load before this line changed, and the
+  // Note: This screen CRASHED on every load before this line changed, and the
   // crash was invisible to a build: `upcoming` starts as null,
   // `null?.filter(...)` evaluates to UNDEFINED (not null), and the loading
   // guard below tests `list === null` — false for undefined. So render fell

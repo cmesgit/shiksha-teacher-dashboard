@@ -10,7 +10,7 @@
 // is known; redirecting would bounce a legitimate user off a URL they are
 // allowed to open. A neutral placeholder is the only option wrong for nobody.
 //
-// ⚠ The fail-closed direction matters. `featureFlags` defaults to a shape
+// Note: The fail-closed direction matters. `featureFlags` defaults to a shape
 // that does not contain unknown keys, so a flag the backend has not been
 // taught to send reads as `undefined` → falsy → gate CLOSED. That is correct
 // for a real gate: a frontend deployed ahead of its backend must hide the

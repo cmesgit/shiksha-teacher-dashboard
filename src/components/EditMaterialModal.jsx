@@ -9,7 +9,7 @@
  * re-uploading every attached file. This is the client half of
  * `PATCH /materials/materials/:id/`.
  *
- * FILES ARE NOT EDITED HERE, deliberately. Attachments have exactly one
+ * Files are not edited here, deliberately. Attachments have exactly one
  * validated write path (the upload flow); a second one on this endpoint is how
  * an unscanned file reaches students. Swapping a file is still
  * delete-and-reupload — unchanged behaviour, not a regression this introduces.

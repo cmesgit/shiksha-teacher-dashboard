@@ -10,7 +10,7 @@
    `.stm-*` once already because shared/SettingsModal.css defines a global
    `.sm-title`. Check for a collision before adding a prefix, not after.
 
-   NO LITERAL COLOURS. Everything resolves through src/shared/tokens.css.
+   No literal colours. Everything resolves through src/shared/tokens.css.
    ═══════════════════════════════════════════════════════════════════════ */
 
 /* ── Controls ──────────────────────────────────────────────────────────── */

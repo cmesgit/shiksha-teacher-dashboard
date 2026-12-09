@@ -457,7 +457,7 @@ export default function Quizzes() {
     // halves of the ratio. Only quizzes anyone has actually sat: a quiz with
     // no attempts has no score, and ranking it lowest would be a lie.
     //
-    // ⚠ RANK AND LABEL ON THE RATIO, NEVER ON average_score ITSELF. It is RAW
+    // Note: Rank and label on the ratio, never on average_score ITSELF. It is RAW
     // MARKS (see scorePct above and the serializer's own comment), so sorting
     // by it compares a 3-mark quiz against a 50-mark one and calls the wrong
     // one worse — and printing it as a percentage turns 2-out-of-3 into "2%".
