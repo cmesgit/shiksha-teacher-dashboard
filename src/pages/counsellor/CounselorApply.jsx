@@ -1,7 +1,8 @@
 // PLACEMENT: src/pages/counsellor/CounselorApply.jsx   (NEW FILE — teacher dashboard app)
 //
-// The application form shown inside CounselorLayout when the teacher has
-// no counsellor profile yet. POST /counseling/counselor/apply/ creates a
+// The application form shown inside CounselorLayout when the signed-in
+// account has no counsellor profile yet — a teacher, or since D6 anyone who
+// arrives from the public /counselling/join page. POST /counseling/counselor/apply/ creates a
 // PENDING profile; admins review it in the admin console (mirror of the
 // teacher-approvals flow). Approval grants the COUNSELOR role.
 
