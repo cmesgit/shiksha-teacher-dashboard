@@ -5,18 +5,18 @@
  * into the states frontend-ux-specification.md's table names, and nothing
  * more. It still renders no chrome of its own.
  *
- * 🔴 **This provider decides what to SHOW, never what is ALLOWED.** Every
+ * Note: **This provider decides what to SHOW, never what is ALLOWED.** Every
  * authorization check lives on the server; a grant only becomes active when
  * the companion sets a native physical latch. "No write to frontend state
  * can open native gate." If a future edit here appears to grant something,
  * that is the bug, not a feature.
  *
- * 🔴 **`enabled` defaults false and the feature ships inert.** Both backend
+ * Note: **`enabled` defaults false and the feature ships inert.** Both backend
  * flags default off, every route answers 404, and `available` only becomes
  * true after a successful snapshot. A disabled feature is absent, not
  * broken, so nothing here surfaces an error for it.
  *
- * 🔴 **Requests are private.** frontend-ux: "Offers/requests privately
+ * Note: **Requests are private.** frontend-ux: "Offers/requests privately
  * target involved users, no full-room toast." The snapshot already excludes
  * strangers' requests; this must not widen that by announcing anything to
  * the room.
@@ -174,7 +174,7 @@ export function AssistanceProvider({
    * Server side specifically. A local-only mute would still let the request
    * reach the host's tab, and anything that reaches the tab can be made to
    * render. The host binding is the authority; this is a view of it. */
-  /* 🔴 Off unless the server says on. The server creates a host binding with
+  /* Note: Off unless the server says on. The server creates a host binding with
    * `allow_requests: false` — sharing a screen is not offering it for control, and the owner
    * enables assistance as a separate step (api-contracts.md: "default false until owner
    * enables assistance"). This used to read `!== false`, i.e. "allowed unless told otherwise",

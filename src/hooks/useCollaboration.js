@@ -5,20 +5,20 @@
  * notification socket and the refetch loop — and renders nothing, decides
  * nothing about what a user may see, and ships inert.
  *
- * 🔴 **`available` starts false and only a successful snapshot sets it.**
+ * Note: **`available` starts false and only a successful snapshot sets it.**
  * Both feature flags default off and every route then answers 404, so a
  * hook that assumed availability would light up controls against a plane
  * that is not there. 404 here means "absent", not "broken": it resolves to
  * `available: false` with NO error, because a disabled feature is not a
  * failure to report to a learner mid-lesson.
  *
- * 🔴 **The socket is a hint, never authority.** The envelope carries only
+ * Note: **The socket is a hint, never authority.** The envelope carries only
  * `{type, resource_id, version}` — no grant bodies, no tokens. The only
  * correct reaction is to refetch over REST, where the real authorization
  * check lives. "No write to frontend state can open native gate." Anything
  * that made a payload useful on its own would be a bug.
  *
- * 🔴 **Versions only ever increase.** Events may duplicate or arrive out of
+ * Note: **Versions only ever increase.** Events may duplicate or arrive out of
  * order, so a lower version is dropped rather than applied — otherwise a
  * late "grant.changed" could resurrect a grant the user already stopped.
  */
@@ -77,7 +77,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
   /* ── snapshot ─────────────────────────────────────────────────────── */
 
   const refresh = useCallback((id) => {
-    // 🔴 Coalesce. A refetch is a *read of current state*, so a request that
+    // Note: Coalesce. A refetch is a *read of current state*, so a request that
     // arrives while one is already running only needs one more read after it
     // — not its own concurrent copy. Events never go missing: the queued run
     // starts after the in-flight one settles, so it sees anything that
@@ -292,7 +292,7 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
 
   /* ── actions ──────────────────────────────────────────────────────── */
 
-  // 🔴 A refused action is information, not just an error. 409/410 mean
+  // Note: A refused action is information, not just an error. 409/410 mean
   // the grant is not what this page thinks it is (it expired, was stopped
   // elsewhere, or moved on), and the page keeps offering buttons for it until
   // it learns that. Before this, only a *successful* action refetched, so an

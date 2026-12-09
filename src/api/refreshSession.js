@@ -8,7 +8,7 @@
  *
  * refreshSession() — the ONE refresh single-flight for the whole tab.
  *
- * WHY THIS FILE EXISTS
+ * Why this file exists
  * ────────────────────
  * Each app runs several axios instances: `api/apiClient.js` (pages),
  * `shared/apiClient.js` (the chat/live surfaces) and the instance inside

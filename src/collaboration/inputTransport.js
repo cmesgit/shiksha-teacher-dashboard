@@ -15,7 +15,7 @@
  *   - `shiksha.rc.input.v1`  reliable, ordered — discrete actions, heartbeats
  *   - `shiksha.rc.motion.v1` lossy — pointer movement, coalesced
  *
- * 🔴 Packets are addressed to the companion's identity, never broadcast. Every
+ * Note: Packets are addressed to the companion's identity, never broadcast. Every
  * other participant in a class is in this room; a broadcast input packet would
  * put one student's keystrokes in front of all of them.
  */
@@ -130,7 +130,7 @@ export class InputTransport {
   _send(kind, body, reliable) {
     if (!this.active) return null;
     const lane = reliable ? 'reliable' : 'motion';
-    // 🔴 Take the number and publish together. A reliable packet that leaves
+    // Note: Take the number and publish together. A reliable packet that leaves
     // out of order reads to the companion as a sequence gap and is refused.
     this.seq[lane] += 1;
     const envelope = this._envelope(kind, body, this.seq[lane]);
@@ -218,7 +218,7 @@ export class InputTransport {
   /**
    * Release everything we believe is held, locally and remotely.
    *
-   * Called on blur, visibilitychange and pointercancel. 🔴 This is a safety
+   * Called on blur, visibilitychange and pointercancel. Note: This is a safety
    * action, not tidiness: if the controller alt-tabs mid-drag, the remote
    * machine is left with a button or a modifier held down and no further
    * events coming. The heartbeat's pressed set would eventually correct it,

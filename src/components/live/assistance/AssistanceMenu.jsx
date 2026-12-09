@@ -2,19 +2,19 @@
  * ─────────────────────────────────────────────────────────────────────────
  * The entry point, placed next to the existing screen controls.
  *
- * 🔴 **Identical for every role.** frontend-ux: "Request button never
+ * Note: **Identical for every role.** frontend-ux: "Request button never
  * implies role eligibility. Show a teacher and a student identically when
  * authorized." Nothing here branches on teacher/student. Whether a request
  * is permitted at all is OD-01's per-context predicate, decided on the
  * server; a UI that hid the button for students would quietly re-implement
  * an authorization rule in the one place it cannot be enforced.
  *
- * 🔴 **Absent means absent.** When the feature is off every route answers
+ * Note: **Absent means absent.** When the feature is off every route answers
  * 404, `available` stays false, and this renders nothing at all — no greyed
  * control, no "unavailable" badge. A disabled-looking button invites support
  * tickets about a feature nobody has been told about yet.
  *
- * 🔴 **No full-room announcement.** Requests privately target the people
+ * Note: **No full-room announcement.** Requests privately target the people
  * involved. Nothing in this menu broadcasts to the room.
  */
 import React, { useCallback, useState } from "react";

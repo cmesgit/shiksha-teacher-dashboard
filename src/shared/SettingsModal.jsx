@@ -367,7 +367,7 @@ export default function SettingsModal({
   /* Teaching-track destinations. The Faculty and Expert public-profile editors
      are real screens in the teacher app; Settings links to them rather than
      shipping a second copy of each form. */
-  /* 🔴 Take the ORIGIN, never split on a literal path. The apps pass different
+  /* Note: Take the ORIGIN, never split on a literal path. The apps pass different
      shapes for the same destination: the public site passes the site-relative
      "/become-a-teacher", while both dashboards pass an absolute
      "<HOME_URL>/signup?role=teacher" (Header.jsx in each). Splitting on

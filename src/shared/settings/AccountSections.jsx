@@ -10,7 +10,7 @@
  * it mounts — Settings opens on Profiles, so nothing here is loaded until the
  * user actually navigates to it.
  *
- * WHAT IS DELIBERATELY NOT HERE
+ * What is deliberately not here
  * ─────────────────────────────
  * The handoff prototype also showed a two-factor-authentication toggle, a
  * Free/Plus/Pro plan grid, and "Show me in the expert directory". None of the

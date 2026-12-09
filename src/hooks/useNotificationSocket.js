@@ -7,7 +7,7 @@
 //
 // WHAT CHANGED vs the previous version
 // ────────────────────────────────────
-// 1. ONE SOCKET PER TAB (singleton store). Every useNotificationSocket()
+// 1. One socket per tab (singleton store). Every useNotificationSocket()
 //    call used to open its OWN WebSocket + its OWN feed fetch — the
 //    NotificationBell and the Dashboard each held a separate copy, so
 //    unread counts diverged and "mark all read" in the bell never
@@ -25,7 +25,7 @@
 //                     live_session→SESSION)
 //    so the UPPERCASE filters/labels in both dashboards, the bell,
 //    NotificationCard and ActivityItem finally match real data.
-// 3. REAL DEDUPE + MARK-READ. WS pushes now carry the serialized
+// 3. Real dedupe + mark-read. WS pushes now carry the serialized
 //    Activity row (same id as the REST feed — see activity/signals.py),
 //    so the id-based dedupe actually dedupes and markOneRead PATCHes a
 //    real row instead of 404ing on an assignment uuid.

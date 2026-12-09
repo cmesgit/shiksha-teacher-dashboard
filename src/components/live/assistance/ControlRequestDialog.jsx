@@ -2,7 +2,7 @@
  * ─────────────────────────────────────────────────────────────────────────
  * The consent dialog, and the requester's waiting view.
  *
- * 🔴 This dialog is the ONLY thing standing between a request and a stranger
+ * Note: This dialog is the ONLY thing standing between a request and a stranger
  * driving someone's computer. OD-01 resolved that in an instant collab the
  * requester may be an `InstantCollaborationGuest` whose entire identity is a
  * display name somebody typed — no account, no history, nothing to ban
@@ -11,7 +11,7 @@
  * capability copy are the only controls left standing, so they are not
  * negotiable in this context."
  *
- * So the following are load-bearing, not styling choices, and each maps to a
+ * So the following are essential, not styling choices, and each maps to a
  * named assertion in security-test-plan.md T22:
  *
  *   1. Allow starts DISABLED and UNFOCUSED. Deny takes initial focus.

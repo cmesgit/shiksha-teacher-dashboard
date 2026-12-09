@@ -10,7 +10,7 @@
  * commit through the shell's single Save button
  * (PATCH /accounts/profiles/{id}/), which is why they live in one file.
  *
- * THE TWO-PROFILE-ID RULE
+ * The two-profile-id rule
  * ───────────────────────
  * `editId` (which profile these forms edit) is deliberately separate from the
  * auth context's ACTIVE profile (who you are signed in as). Editing your

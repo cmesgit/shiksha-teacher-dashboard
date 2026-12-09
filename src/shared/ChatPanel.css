@@ -25,7 +25,7 @@
   --cc-font-body: var(--font-body, "Poppins", system-ui, sans-serif);
 }
 
-/* width:100% is load-bearing, not decorative: a grid container with no
+/* width:100% is essential, not decorative: a grid container with no
    explicit width shrink-wraps to its children's combined content size in
    some parent layout contexts. Every column always had SOME content
    before (even just an EmptyState), which masked this — <main> can now

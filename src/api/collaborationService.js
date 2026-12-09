@@ -3,7 +3,7 @@
  * The browser half of docs/architecture/shiksha-remote/api-contracts.md,
  * mounted at /api/sessions/collaboration/v1/.
  *
- * 🔴 This plane is NOT the ordinary API, and three differences bite:
+ * Note: This plane is NOT the ordinary API, and three differences bite:
  *
  * 1. Every unsafe call needs an `X-CSRFToken`. DRF does not validate CSRF
  *    anywhere else in this codebase, so no existing client sends one; these
@@ -23,7 +23,7 @@
  * Deliberately UI-free: this file talks to the server and nothing else.
  * Feature activation is RC-011's.
  */
-/* 🔴 `./apiClient`, not `../shared/apiClient`.
+/* Note: `./apiClient`, not `../shared/apiClient`.
  *
  * This file is synced into all three web apps, but `src/shared/apiClient.js`
  * exists only in the two dashboards — it is not a sync target for
@@ -230,7 +230,7 @@ export const terminateGrant = (grantId, reason, expectedVersion) =>
     reason, expected_version: expectedVersion,
   });
 
-/* 🔴 There is deliberately no activate(), resume() or lease() here.
+/* Note: There is deliberately no activate(), resume() or lease() here.
  * Those are DEVICE routes: they need a device token and a DPoP proof, and
  * the server refuses a cookie on them. Only the companion can open an
  * injection gate — that split is this feature's core guarantee, and a
