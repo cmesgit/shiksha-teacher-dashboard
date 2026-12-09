@@ -87,13 +87,19 @@ export default function QuizReviewView() {
 
         <div className="qrv-answers">
           {questions.map((q, qIndex) => {
-            const isCorrect = q.selected === q.correct;
+            // The server's recorded verdict, not a text comparison: two options
+            // with the same wording made this contradict the score, and a
+            // skipped question showed as "Wrong".
+            const skipped = q.answered === false;
+            const isCorrect = typeof q.is_correct === "boolean"
+              ? q.is_correct
+              : q.selected === q.correct;
             return (
               <div className="qrv-answerCard" key={qIndex}>
                 <div className="qrv-answerTop">
                   <div className="qrv-qText">{qIndex + 1}. {q.question}</div>
                   <span className={`qrv-markPill ${isCorrect ? "is-correct" : "is-wrong"}`}>
-                    {isCorrect ? "Correct" : "Wrong"}
+                    {skipped ? "Skipped" : isCorrect ? "Correct" : "Wrong"}
                   </span>
                 </div>
                 <div className="qrv-answerLine">
