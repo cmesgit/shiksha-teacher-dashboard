@@ -194,7 +194,7 @@ export default function ExpertBookings() {
               <div key={s.id} className="eb-row">
                 <div className="eb-avatar">{name[0]}</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="eb-topic">{s.note || "Session request"}</div>
+                  <div className="eb-topic">{s.topic || s.note || "Session request"}</div>
                   <div className="eb-meta">{name} · {fmtWhen(s.scheduled_for)}</div>
                 </div>
                 <span className="eb-tag eb-tag--pending">Pending</span>
@@ -225,7 +225,7 @@ export default function ExpertBookings() {
             <div key={s.id} className="eb-row">
               <div className="eb-avatar">{name[0]}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="eb-topic">{s.note || "1-on-1 session"}</div>
+                <div className="eb-topic">{s.topic || s.note || "1-on-1 session"}</div>
                 <div className="eb-meta">{name} · {fmtWhen(s.scheduled_for)} · {fmtRupees(s.amount)}, direct to you</div>
                 {awaiting && <div className="eb-awaitingNote">Awaiting student confirmation</div>}
               </div>
@@ -262,7 +262,7 @@ export default function ExpertBookings() {
             <div key={s.id} className="eb-row">
               <div className="eb-avatar">{name[0]}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="eb-topic">{s.note || "1-on-1 session"}</div>
+                <div className="eb-topic">{s.topic || s.note || "1-on-1 session"}</div>
                 <div className="eb-meta">{name} · {fmtWhen(s.scheduled_for)} · {fmtRupees(s.amount)}, direct to you</div>
                 {s.no_show && <div className="eb-noShowTag">No-show reported</div>}
                 {pastOutcome(s) && <div className={`eb-outcome${s.strike ? " is-strike" : ""}`}>{pastOutcome(s)}</div>}
@@ -394,7 +394,7 @@ function CancelModal({ session, onClose, onCancelled }) {
   return (
     <SkillModal open onClose={onClose} title="Cancel this session?">
       <p className="eb-modalSub">
-        &ldquo;{session.note || "1-on-1 session"}&rdquo; with {session.learner?.name} · {fmtWhen(session.scheduled_for)}
+        &ldquo;{session.topic || session.note || "1-on-1 session"}&rdquo; with {session.learner?.name} · {fmtWhen(session.scheduled_for)}
       </p>
       <div className={`eb-policy ${late ? "is-late" : ""}`}>
         {late ? (
@@ -448,7 +448,7 @@ function ProposeModal({ session, avail, onClose, onProposed }) {
   return (
     <SkillModal open onClose={onClose} title="Propose a new time">
       <p className="eb-modalSub">
-        &ldquo;{session.note || "This session"}&rdquo; with {session.learner?.name} — the class is only officially
+        &ldquo;{session.topic || session.note || "This session"}&rdquo; with {session.learner?.name} — the class is only officially
         booked once the student accepts your new time.
       </p>
       <div className="eb-modalLabel">Current</div>
