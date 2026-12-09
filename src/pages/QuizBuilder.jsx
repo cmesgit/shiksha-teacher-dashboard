@@ -609,7 +609,13 @@ export default function QuizBuilder() {
       }
       navigate(`/teacher/classes/${subjectId}/quizzes`);
     } catch (err) {
-      setError(err.response?.data?.detail || "Failed to save quiz.");
+      // Field errors (e.g. {"batch_ids": ["You do not teach …"]}) carry no
+      // `detail`, and used to surface as a bare "Failed to save quiz."
+      const data = err.response?.data;
+      const fieldMsg = data && typeof data === "object" && !data.detail
+        ? Object.values(data).flat().filter((v) => typeof v === "string").join(" ")
+        : "";
+      setError(data?.detail || fieldMsg || "Failed to save quiz.");
     } finally {
       setSaving(false);
     }

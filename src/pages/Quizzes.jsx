@@ -257,7 +257,23 @@ export default function Quizzes() {
       setConfirmDlg(null);
       toast.success("Quiz deleted.");
     } catch (err) {
-      toast.error(err.response?.data?.detail || "Failed to delete quiz.");
+      // The server now asks for force whenever attempts exist, assigned or
+      // not (deleting an unassigned quiz used to drop its attempts with no
+      // warning). Escalate to the stronger dialog instead of a raw toast.
+      if (!force && err.response?.status === 409 && err.response?.data?.requires_force) {
+        const count = err.response.data.attempt_count;
+        setConfirmDlg({
+          title: "Delete this quiz?",
+          message:
+            `This quiz has ${count} student attempt${count === 1 ? "" : "s"}. Deleting it will ` +
+            `permanently remove ALL student scores and attempt history. This can't be undone.`,
+          confirmLabel: "Delete quiz",
+          danger: true,
+          onConfirm: () => doDelete(quiz, true),
+        });
+      } else {
+        toast.error(err.response?.data?.detail || "Failed to delete quiz.");
+      }
     } finally {
       setDeletingId(null);
     }
@@ -324,8 +340,10 @@ export default function Quizzes() {
   const handleView = (quiz) => {
     // Same reason as handleDelete: on is_published this would route every
     // quiz to the draft preview once the mirror is retired.
+    // The full view is owner-only on the server; a co-teacher's quiz opens
+    // the preview, which any teacher of the subject may read.
     navigate(
-      quiz.is_assigned
+      quiz.is_assigned && quiz.is_owner !== false
         ? `/teacher/quizzes/${quiz.id}`
         : `/teacher/quizzes/${quiz.id}/draft`
     );
@@ -658,8 +676,12 @@ export default function Quizzes() {
         // batches, and site-bank state — which is the entire point of it.
         <section className="ac-listCard">
           {rows.map((quiz) => {
-            const canEdit =
-              quiz.review_status === "draft" || quiz.review_status === "rejected";
+            // Owner-only on the server (edit, duplicate, delete); a quiz from a
+            // co-teacher of the same subject is listed but read-only here.
+            // `!== false` keeps an older backend (no is_owner) working.
+            const isOwner = quiz.is_owner !== false;
+            const canEdit = isOwner &&
+              (quiz.review_status === "draft" || quiz.review_status === "rejected");
             const isMock = (quiz.quiz_type || "practice") === "mock";
 
             return (
@@ -736,7 +758,7 @@ export default function Quizzes() {
                         >
                           {quiz.is_assigned ? "View quiz" : "Preview quiz"}
                         </button>
-                        <button
+                        {isOwner && <button
                           type="button"
                           role="menuitem"
                           className="ac-menu__item"
@@ -744,8 +766,8 @@ export default function Quizzes() {
                           disabled={duplicatingId === quiz.id}
                         >
                           {duplicatingId === quiz.id ? "Duplicating…" : "Duplicate quiz"}
-                        </button>
-                        <button
+                        </button>}
+                        {isOwner && <button
                           type="button"
                           role="menuitem"
                           className="ac-menu__item ac-menu__item--danger"
@@ -753,7 +775,7 @@ export default function Quizzes() {
                           disabled={deletingId === quiz.id}
                         >
                           {deletingId === quiz.id ? "Deleting…" : "Delete quiz"}
-                        </button>
+                        </button>}
                       </div>
                     )}
                   </div>
