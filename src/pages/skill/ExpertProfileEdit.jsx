@@ -52,6 +52,9 @@ const MISSING_LABELS = {
   profile_photo:      "Profile photo",
 };
 
+// Cancellation notice windows the backend accepts (ExpertProfile.CANCEL_NOTICE_CHOICES).
+const NOTICE_HOURS = [6, 12, 24, 48];
+
 const BLANK = {
   // teaching — `categories` is the full multi-subject set; `category` stays
   // as its first entry for backward compatibility with older consumers.
@@ -59,6 +62,7 @@ const BLANK = {
   availability: "",
   // location
   class_mode: "online", class_location: "",
+  cancel_notice_hours: 12,
   pincode: "", state: "", district: "", city: "",
   // personal
   full_name: "", date_of_birth: "", phone: "",
@@ -244,6 +248,7 @@ export default function ExpertProfileEdit() {
       availability:        f.availability || "",
       class_mode:          f.class_mode,
       class_location:      f.class_location || "",
+      cancel_notice_hours: f.cancel_notice_hours || 12,
       pincode:             f.pincode || "",
       state:               f.state || "",
       district:            f.district || "",
@@ -482,6 +487,25 @@ export default function ExpertProfileEdit() {
                     {m.label}
                   </button>
                 ))}
+              </div>
+            </div>
+            {/* Cancellation policy (backend skills/cancellation.py). Shown
+                to learners before they book, and it binds you too: cancelling
+                inside it is a strike. */}
+            <div className="sk-field">
+              <label>Cancellation notice</label>
+              <div className="sk-seg" role="group" aria-label="Cancellation notice">
+                {NOTICE_HOURS.map((h) => (
+                  <button key={h} type="button" aria-pressed={Number(f.cancel_notice_hours) === h}
+                          className={Number(f.cancel_notice_hours) === h ? "on" : ""}
+                          onClick={() => { setSaved(false); setF((p) => ({ ...p, cancel_notice_hours: h })); }}>
+                    {h} h
+                  </button>
+                ))}
+              </div>
+              <div className="ep-hint">
+                Students can cancel for free up to {f.cancel_notice_hours || 12} hours before a session; later counts
+                as a late cancellation. If you cancel inside this window, it counts as a strike against you.
               </div>
             </div>
             {offline && (

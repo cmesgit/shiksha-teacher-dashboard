@@ -459,3 +459,6 @@
 @media (max-width: 600px) {
   .sk-head__title { font-size: 17px; }
 }
+
+/* Helper line under a profile-edit field (cancellation notice, 2026-12-09). */
+.ep-hint { margin-top: 6px; font-size: 11.5px; line-height: 1.5; color: var(--ink-muted); }
