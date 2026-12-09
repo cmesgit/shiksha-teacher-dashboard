@@ -27,10 +27,10 @@ import {
   downloadBlob, hashBlob, participantIdentity, receiveTransfer, sendTransfer,
 } from "./fileStreams";
 
-/* ── the one thing the API contract does not provide ──────────────────────
+/* ── binding discovery: browser to browser, by decision ───────────────────
  *
- * 🔴 **BINDING DISCOVERY IS A CONTRACT GAP.** `POST transfers/` needs
- * `recipient_binding_id`, and no route on the collaboration plane lists
+ * 🔴 **The REST plane deliberately does not provide this.** `POST transfers/`
+ * needs `recipient_binding_id`, and no route on the collaboration plane lists
  * anyone else's binding: `GET snapshot/` returns host bindings, this
  * principal's grants and this principal's transfers, and nothing about who
  * else is bound. RC-017's own e2e sidesteps it by reading the other
@@ -50,18 +50,30 @@ import {
  * one thing the owner has already allowed anyone in the room to do: offer
  * them a file, which they then have to accept.
  *
- * 🔴 It is still an addition to the browser event vocabulary, and the task
- * forbids inventing one. **It needs the contract owner's decision**, and the
- * alternative is a server route (`GET collaboration/v1/participants/`) that
- * returns the room's bindings to anyone bound to it. Both are written up in
- * `evidence/rc018-private-transfer-ui.md`. This implementation is the one
- * that required no server change; swapping it for the route touches only
+ * 🔴 **Ratified by the contract owner on 2026-12-09**, over the alternative
+ * (a server route, `GET collaboration/v1/participants/`, returning the
+ * room's bindings to anyone bound to it). It is therefore part of the wire
+ * contract now, not a local invention: `realtime-event-contracts.md`
+ * §"Browser↔browser binding discovery" is the source of truth, and the topic
+ * and both frames below must match it. Change it there first.
+ *
+ * Why it was preferred: no server change, and it can be *directed*, so no
+ * part of the room learns anything it was not already being offered a file
+ * by. The route remains the fallback if a sender ever needs to address
+ * someone whose tab is not currently answering; swapping to it touches only
  * `askForBinding` below.
  */
-const DATA_TOPIC = "astra.v1";
+const DATA_TOPIC = "shiksha.collab.bind.v1";
 const ASK = "bind-who";
 const TELL = "bind-is";
 const ASK_TIMEOUT_MS = 4000;
+/** One answer per peer per second (`realtime-event-contracts.md`'s ceiling
+ *  for this topic). Without it a peer can make this tab publish as fast as it
+ *  can ask — small packets, but an amplifier all the same. */
+const ANSWER_EVERY_MS = 1000;
+/** A binding id is a UUID. Anything longer is not one, and is refused before
+ *  it can be cached and later sent to the server as a recipient. */
+const BINDING_ID_MAX = 64;
 
 const encode = (obj) => new TextEncoder().encode(JSON.stringify(obj));
 
@@ -92,6 +104,7 @@ export function useFileTransfers({
 
   const pendingAsks = useRef(new Map());            // identity -> {resolve, timer}
   const knownBindings = useRef(new Map());          // identity -> binding id
+  const lastAnswered = useRef(new Map());           // identity -> when we last replied
 
   const askForBinding = useCallback((identity) => {
     if (!room?.localParticipant?.publishData || !identity) {
@@ -132,6 +145,10 @@ export function useFileTransfers({
         // one. A tab with transfers unavailable simply does not reply, and
         // the asker's timeout tells the sender so in words.
         if (!bindingId) return;
+        const now = Date.now();
+        const last = lastAnswered.current.get(participant.identity) || 0;
+        if (now - last < ANSWER_EVERY_MS) return;
+        lastAnswered.current.set(participant.identity, now);
         room.localParticipant.publishData(
           encode({ v: 1, t: TELL, binding_id: bindingId }),
           { reliable: true, topic: DATA_TOPIC, destinationIdentities: [participant.identity] },
@@ -142,7 +159,8 @@ export function useFileTransfers({
       if (msg.t === TELL) {
         const waiting = pendingAsks.current.get(participant.identity);
         if (!waiting) return;                       // unsolicited; ignored
-        if (typeof msg.binding_id !== "string" || !msg.binding_id) return;
+        if (typeof msg.binding_id !== "string" || !msg.binding_id
+            || msg.binding_id.length > BINDING_ID_MAX) return;
         clearTimeout(waiting.timer);
         pendingAsks.current.delete(participant.identity);
         knownBindings.current.set(participant.identity, msg.binding_id);
@@ -158,7 +176,11 @@ export function useFileTransfers({
   // A participant who left may rejoin with a new binding; forget theirs.
   useEffect(() => {
     if (!room) return undefined;
-    const forget = (p) => { if (p?.identity) knownBindings.current.delete(p.identity); };
+    const forget = (p) => {
+      if (!p?.identity) return;
+      knownBindings.current.delete(p.identity);
+      lastAnswered.current.delete(p.identity);
+    };
     room.on("participantDisconnected", forget);
     return () => { room.off("participantDisconnected", forget); };
   }, [room]);

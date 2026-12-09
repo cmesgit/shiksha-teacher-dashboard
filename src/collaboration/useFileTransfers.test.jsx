@@ -92,7 +92,7 @@ describe("binding discovery", () => {
     act(() => {
       room.emit("dataReceived",
         new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-who" })),
-        { identity: PEER_IDENTITY }, undefined, "astra.v1");
+        { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
     });
     await waitFor(() => expect(room.state.published).toHaveLength(1));
     const sent = room.state.published[0];
@@ -105,9 +105,46 @@ describe("binding discovery", () => {
     act(() => {
       room.emit("dataReceived",
         new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-who" })),
-        undefined, undefined, "astra.v1");
+        undefined, undefined, "shiksha.collab.bind.v1");
     });
     expect(room.state.published).toHaveLength(0);
+  });
+
+  it("answers a peer at most once a second, so an ask cannot be an amplifier", async () => {
+    const { room } = setup();
+    const ask = () => act(() => {
+      room.emit("dataReceived",
+        new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-who" })),
+        { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
+    });
+    ask(); ask(); ask();
+    await waitFor(() => expect(room.state.published.length).toBeGreaterThan(0));
+    expect(room.state.published).toHaveLength(1);
+  });
+
+  it("refuses a binding id that is not the shape of one", async () => {
+    const { room, view } = setup();
+    // Ask first, so there IS an outstanding ask to answer — the refusal has
+    // to come from the value, not from the reply being unsolicited.
+    const pending = view.result.current.offerFile({
+      file: Object.assign(new Blob([new Uint8Array(4)]), { name: "a.pdf" }),
+      recipientIdentity: PEER_IDENTITY,
+    }).catch((e) => e.message);
+    await waitFor(() => expect(room.state.published).toHaveLength(1));
+    act(() => {
+      room.emit("dataReceived",
+        new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "x".repeat(65) })),
+        { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
+    });
+    expect(view.result.current.knownIdentity(PEER_IDENTITY)).toBeNull();
+    // Still waiting, not satisfied by the over-long value.
+    await act(async () => {
+      room.emit("dataReceived",
+        new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "peer-binding" })),
+        { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
+    });
+    await pending;
+    expect(view.result.current.knownIdentity(PEER_IDENTITY)).toBe("peer-binding");
   });
 
   it("ignores an unsolicited binding id", async () => {
@@ -115,7 +152,7 @@ describe("binding discovery", () => {
     act(() => {
       room.emit("dataReceived",
         new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "forged" })),
-        { identity: PEER_IDENTITY }, undefined, "astra.v1");
+        { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
     });
     expect(view.result.current.knownIdentity(PEER_IDENTITY)).toBeNull();
   });
@@ -133,7 +170,7 @@ describe("offering", () => {
       if (msg.t === "bind-who") {
         room.emit("dataReceived",
           new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "peer-binding" })),
-          { identity: PEER_IDENTITY }, undefined, "astra.v1");
+          { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
       }
     };
 
@@ -264,7 +301,7 @@ describe("sending", () => {
       if (msg.t === "bind-who") {
         room.emit("dataReceived",
           new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "peer-binding" })),
-          { identity: PEER_IDENTITY }, undefined, "astra.v1");
+          { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
       }
     };
     const file = Object.assign(new Blob([new Uint8Array([1, 2, 3, 4])]), { name: "a.pdf" });
