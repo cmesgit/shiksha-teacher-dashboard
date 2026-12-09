@@ -81,6 +81,7 @@ const REASON_TEXT = Object.freeze({
   receipt_refused: "The transfer was already over when the file arrived.",
   /* Durable (RC-019) */
   unsupported_mode: "Files over 10 MB can't be sent in this meeting.",
+  large_unavailable: "Files can be at most 10 MB for now.",
   quota_exceeded: "You have too many large files waiting to be collected. Withdraw one first.",
   upload_failed: "The upload stopped before it finished.",
   part_upload_failed: "Part of the file could not be uploaded.",
@@ -296,6 +297,10 @@ export default function PrivateTransferPanel() {
       await ft.offerFile({ file, recipientIdentity: to });
       if (fileRef.current) fileRef.current.value = "";
     } catch (err) {
+      if (err?.message === "large_too_big") {
+        setProblem(`Files can be at most ${bytes(ft.largeMaxBytes)}.`);
+        return;
+      }
       // The server's own words for a size refusal carry its real limit.
       setProblem((err?.code === "too_large" && err?.detail) || reasonText(err?.code)
         || reasonText(err?.message) || err?.detail || "The file could not be offered.");
@@ -339,8 +344,13 @@ export default function PrivateTransferPanel() {
         </button>
       </div>
       <p className="pt-limit">
-        Up to {bytes(ft.maxBytes)} goes instantly. Larger files, where this
-        meeting allows them, are uploaded and checked for viruses first.
+        {ft.largeFiles === false
+          ? <>Files up to {bytes(ft.maxBytes)}.</>
+          : ft.largeFiles && ft.largeMaxBytes
+            ? <>Up to {bytes(ft.maxBytes)} goes instantly. Larger files, up to
+                {" "}{bytes(ft.largeMaxBytes)}, are uploaded and checked for viruses first.</>
+            : <>Up to {bytes(ft.maxBytes)} goes instantly. Larger files, where this
+                meeting allows them, are uploaded and checked for viruses first.</>}
       </p>
       {problem && <p className="pt-problem" role="alert">{problem}</p>}
 

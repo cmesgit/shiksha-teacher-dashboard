@@ -233,6 +233,36 @@ describe("offering", () => {
     expect(room.state.streams).toHaveLength(0);
   });
 
+  it("re-asks once when the server no longer knows the cached binding", async () => {
+    const actions = makeActions();
+    let calls = 0;
+    actions.offerFile = vi.fn(async (body) => {
+      calls += 1;
+      if (calls === 1) throw Object.assign(new Error("not in room"), { status: 404, code: "not_found" });
+      return { id: "t-1", version: 1, ...body };
+    });
+    const { room, view } = setup({ actions });
+    let answer = "old-binding";
+    const original = room.localParticipant.publishData;
+    room.localParticipant.publishData = async (payload, options) => {
+      await original(payload, options);
+      const msg = JSON.parse(new TextDecoder().decode(payload));
+      if (msg.t === "bind-who") {
+        room.emit("dataReceived",
+          new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: answer })),
+          { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
+        answer = "new-binding";
+      }
+    };
+    const file = Object.assign(new Blob([new Uint8Array(4)]), { name: "a.pdf" });
+    await act(async () => {
+      await view.result.current.offerFile({ file, recipientIdentity: PEER_IDENTITY });
+    });
+    expect(actions.offerFile).toHaveBeenCalledTimes(2);
+    expect(actions.offerFile.mock.calls[0][0].recipientBindingId).toBe("old-binding");
+    expect(actions.offerFile.mock.calls[1][0].recipientBindingId).toBe("new-binding");
+  });
+
   it("refuses to offer when the other tab never answers", async () => {
     vi.useFakeTimers();
     const { view } = setup();
@@ -368,6 +398,56 @@ describe("sending", () => {
     expect(room.state.streams[0].streamId).toBe("stream-1");
   });
 
+  it("keeps streaming when its snapshot still says accepted (stale), and stops on a real cancel", async () => {
+    const run = async (readState) => {
+      const SIZE = 40 * 64 * 1024;
+      const actions = makeActions({
+        readTransfer: vi.fn(async () => ({ id: "t-1", state: readState })),
+        startTransfer: vi.fn(async () => ({
+          transfer: { id: "t-1", name: "a.pdf", mime: "application/pdf", size_bytes: SIZE },
+          stream_id: "stream-1", topic: "shiksha.file.bytes.v1",
+          destination_identity: PEER_IDENTITY,
+          attributes: { v: "1", transfer_id: "t-1", sha256: "0".repeat(64), attempt: "1" },
+        })),
+      });
+      const { room, view } = setup({ actions });
+      const original = room.localParticipant.publishData;
+      room.localParticipant.publishData = async (payload, options) => {
+        await original(payload, options);
+        const msg = JSON.parse(new TextDecoder().decode(payload));
+        if (msg.t === "bind-who") {
+          room.emit("dataReceived",
+            new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "peer-binding" })),
+            { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
+        }
+      };
+      let written = 0;
+      room.localParticipant.streamBytes = async (options) => {
+        room.state.streams.push(options);
+        return { async write(c) { written += c.length; }, async close() {} };
+      };
+      // 40 chunks: polled at 16 and 32.
+      const file = Object.assign(new Blob([new Uint8Array(SIZE)]), { name: "a.pdf" });
+      await act(async () => {
+        await view.result.current.offerFile({ file, recipientIdentity: PEER_IDENTITY });
+      });
+      const accepted = [{
+        id: "t-1", version: 2, state: "accepted",
+        sender: { user_id: ME }, recipient: { user_id: PEER }, size_bytes: file.size,
+      }];
+      await act(async () => { view.rerender({ ...setupProps(room, actions), transfers: accepted }); });
+      await waitFor(() => expect(room.state.streams).toHaveLength(1));
+      await new Promise((r) => setTimeout(r, 50));
+      return { written, size: file.size, notes: view.result.current.notes };
+    };
+    const healthy = await run("sending");
+    expect(healthy.written).toBe(healthy.size);
+    expect(healthy.notes["t-1"]).toBeUndefined();
+    const cancelled = await run("cancelled");
+    expect(cancelled.written).toBeLessThan(cancelled.size);
+    expect(cancelled.notes["t-1"]).toBe("stopped");
+  });
+
   function setupProps(room, actions) {
     return {
       room, sessionId: SESSION, bindingId: "my-binding", currentUserId: ME,
@@ -498,6 +578,32 @@ describe("large files (RC-019, durable)", () => {
     expect(body.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(actions.putPart).not.toHaveBeenCalled();     // nothing before Accept
     expect(actions.startTransfer).not.toHaveBeenCalled();
+  });
+
+  it("refuses a file over 10 MB at once when the server says large files are off", async () => {
+    const actions = durableActions();
+    const { room, view } = setup({
+      actions,
+      limits: { realtime_max_bytes: 10 * 1024 * 1024, large_files: false, large_max_bytes: null },
+    });
+    const sent = vi.spyOn(room.localParticipant, "publishData");
+    const big = Object.assign(new Blob([new Uint8Array(10 * 1024 * 1024 + 1)]), { name: "big.iso" });
+    await expect(view.result.current.offerFile({ file: big, recipientIdentity: PEER_IDENTITY }))
+      .rejects.toThrow("large_unavailable");
+    expect(sent).not.toHaveBeenCalled();            // nobody asked, nothing hashed
+    expect(actions.offerFile).not.toHaveBeenCalled();
+    expect(view.result.current.largeFiles).toBe(false);
+  });
+
+  it("refuses a file over the server's large-file limit before hashing it", async () => {
+    const actions = durableActions();
+    const { view } = setup({
+      actions, limits: { realtime_max_bytes: 10, large_files: true, large_max_bytes: 10 * 1024 * 1024 + 5 },
+    });
+    const big = Object.assign(new Blob([new Uint8Array(10 * 1024 * 1024 + 6)]), { name: "big.iso" });
+    await expect(view.result.current.offerFile({ file: big, recipientIdentity: PEER_IDENTITY }))
+      .rejects.toThrow("large_too_big");
+    expect(actions.offerFile).not.toHaveBeenCalled();
   });
 
   it("keeps a small file realtime", async () => {

@@ -47,6 +47,18 @@ beforeEach(() => {
   }));
 });
 
+describe("useCollaboration snapshot", () => {
+  it("keeps the server's transfer limits (the 10 MB cap reaches the panel)", async () => {
+    const limits = { realtime_max_bytes: 10485760, large_files: false, large_max_bytes: null };
+    svc.getSnapshot.mockResolvedValue({
+      host_bindings: [], grants: [], transfers: [], transfer_limits: limits,
+    });
+    const { result } = renderHook(() =>
+      useCollaboration({ session: { kind: "group", id: "s1" }, participantSid: "sid", enabled: true }));
+    await waitFor(() => expect(result.current.snapshot.transfer_limits).toEqual(limits));
+  });
+});
+
 describe("useCollaboration refetch", () => {
   it("shares one grant fetch and coalesces a burst of snapshot refreshes", async () => {
     svc.getSnapshot.mockResolvedValue({ host_bindings: [], grants: [grantAt(1)], transfers: [] });

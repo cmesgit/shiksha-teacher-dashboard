@@ -150,6 +150,9 @@ export function useCollaboration({ session, participantSid, enabled = false } = 
         host_bindings: hosts,
         grants,
         transfers: data?.transfers || [],
+        // 🔴 This rebuild drops any field it does not name; the 10 MB limit
+        // vanished here on its first real-browser run.
+        transfer_limits: data?.transfer_limits || null,
       });
       setAvailable(true);
       setError(null);

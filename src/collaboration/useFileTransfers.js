@@ -105,7 +105,7 @@ const BINDING_ID_MAX = 64;
 const encode = (obj) => new TextEncoder().encode(JSON.stringify(obj));
 
 export function useFileTransfers({
-  room, sessionId, bindingId, currentUserId, transfers, actions, enabled,
+  room, sessionId, bindingId, currentUserId, transfers, actions, enabled, limits = null,
 }) {
   /* Per-transfer UI state this tab owns: progress, the local failure a
    * server round-trip has not recorded yet, and the verified bytes. */
@@ -343,22 +343,47 @@ export function useFileTransfers({
     // Over the realtime cap = durable. The server decides whether durable is
     // offered here at all, and its limit; a refusal comes back as a code.
     const mode = file.size > MAX_REALTIME_BYTES ? "durable" : "realtime";
-    const recipientBindingId = await askForBinding(recipientIdentity);
+    // Refuse BEFORE asking anyone or hashing: hashing 100 MB just to hear
+    // "no" costs the sender a minute. The server still enforces both limits.
+    if (mode === "durable" && limits?.large_files === false) {
+      throw new Error("large_unavailable");
+    }
+    if (mode === "durable" && limits?.large_max_bytes && file.size > limits.large_max_bytes) {
+      throw new Error("large_too_big");
+    }
+    let recipientBindingId = await askForBinding(recipientIdentity);
     if (!recipientBindingId) throw new Error("recipient_unreachable");
     const sha256 = await hashBlob(file);
-    const transfer = await actionsRef.current.offerFile({
-      recipientBindingId,
+    const offer = (id) => actionsRef.current.offerFile({
+      recipientBindingId: id,
       name: file.name,
       sizeBytes: file.size,
       mime: file.type || undefined,
       sha256,
       mode,
     });
+    let transfer;
+    try {
+      transfer = await offer(recipientBindingId);
+    } catch (err) {
+      /* 🔴 Found in a real browser: the cached binding id outlives the
+       * binding when the other person reconnects without LiveKit ever
+       * reporting a disconnect (or their binding lapsed server-side). The
+       * server then answers 404 "not in this room" to EVERY offer until the
+       * sender reloads. Forget it, ask once more, retry once. */
+      if (err?.status !== 404) throw err;
+      knownBindings.current.delete(recipientIdentity);
+      const fresh = await askForBinding(recipientIdentity);
+      if (!fresh) throw new Error("recipient_unreachable");
+      if (fresh === recipientBindingId) throw err;
+      recipientBindingId = fresh;
+      transfer = await offer(recipientBindingId);
+    }
     // Keyed by the server's id so a reload cannot resurrect a stale pairing
     // of file and transfer.
     outgoing.current.set(transfer.id, file);
     return transfer;
-  }, [askForBinding]);
+  }, [askForBinding, limits]);
 
   /* ── durable upload (RC-019) ──────────────────────────────────────────
    *
@@ -451,8 +476,14 @@ export function useFileTransfers({
              * people — stop production, instead of merely discarding bytes
              * that have already crossed the network. */
             shouldContinue: async () => {
+              /* 🔴 Found in a real browser: the snapshot this tab holds can
+               * still say "accepted" — the state BEFORE our own start — when
+               * no refresh has landed since. Treating that as "stop" made the
+               * sender cancel its own healthy stream at 50%. "accepted" is
+               * this transfer's past, not a cancellation; only a state after
+               * "sending" ends production. */
               const live = transfersRef.current.find((x) => x.id === t.id);
-              if (live) return live.state === "sending";
+              if (live && live.state !== "accepted") return live.state === "sending";
               const fresh = await actionsRef.current.readTransfer(t.id).catch(() => null);
               return fresh?.state === "sending";
             },
@@ -578,10 +609,14 @@ export function useFileTransfers({
      *  the tab that can actually send it. */
     canSend: (id) => outgoing.current.has(id),
     maxBytes: MAX_REALTIME_BYTES,
+    /** false = 10 MB is the whole limit (no scanner/storage/flag yet);
+     *  true = larger files go durable; null = server did not say. */
+    largeFiles: limits ? !!limits.large_files : null,
+    largeMaxBytes: limits?.large_max_bytes || null,
     isDurable: (t) => t?.mode === "durable" || DURABLE_STATES.includes(t?.state),
     identityFor: (userId) => participantIdentity(userId, sessionId),
   }), [progress, notes, ready, outcomes, dismissOutcome,
-    offerFile, cancel, save, discard, download, sessionId]);
+    offerFile, cancel, save, discard, download, sessionId, limits]);
 }
 
 export default useFileTransfers;

@@ -148,6 +148,10 @@ export function deriveAssistance(snapshot, currentUserId) {
       (t) => TRANSFER_LIVE_STATES.includes(t?.state)
         && (t?.sender?.user_id === currentUserId || t?.recipient?.user_id === currentUserId),
     ),
+
+    /* What an offer may be (snapshot `transfer_limits`). Null from a server
+     * that predates the field: then the server's refusal is the only word. */
+    transferLimits: snapshot?.transfer_limits || null,
   };
 }
 
@@ -297,6 +301,7 @@ export function AssistanceProvider({
     bindingId,
     currentUserId,
     transfers: derived.transfers,
+    limits: derived.transferLimits,
     actions: composedActions,
     enabled: enabled && available,
   });

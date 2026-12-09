@@ -101,11 +101,12 @@ describe("the panel only ever calls a durable file virus-checked", () => {
     version: 1, size_bytes: 20 * 1024 * 1024, expires_at: "2026-12-16T10:00:00Z",
     sender: { user_id: "pat", display_name: "Pat" }, recipient: { user_id: ME, display_name: "Me" },
   };
-  const mount = (transfers) => {
+  const mount = (transfers, extra = {}) => {
     const ft = {
       maxBytes: 10 * 1024 * 1024, progress: {}, notes: {}, ready: {}, outcomes: {},
       canSend: () => false, cancel: vi.fn(), download: vi.fn(), dismissOutcome: vi.fn(),
       isDurable: (t) => t.mode === "durable",
+      ...extra,
     };
     ctx.value = {
       available: true, enabled: true, bindingId: "b", currentUserId: ME,
@@ -114,6 +115,17 @@ describe("the panel only ever calls a durable file virus-checked", () => {
     render(<PrivateTransferPanel />);
     return ft;
   };
+
+  it("with large files off, the panel states a plain 10 MB limit", () => {
+    mount([], { largeFiles: false });
+    expect(screen.getByText(/^Files up to 10(\.0)? MB\.$/)).toBeTruthy();
+    expect(screen.queryByText(/checked for viruses first/i)).toBeNull();
+  });
+
+  it("with large files on, the panel names both limits", () => {
+    mount([], { largeFiles: true, largeMaxBytes: 100 * 1024 * 1024 });
+    expect(screen.getByText(/up to\s+100(\.0)? MB, are uploaded and checked/i)).toBeTruthy();
+  });
 
   it("a realtime offer says it is NOT checked", () => {
     mount([{ ...base, id: "r", mode: "realtime", state: "offered", name: "a.pdf" }]);
