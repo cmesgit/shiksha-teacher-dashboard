@@ -101,7 +101,7 @@
 .ac-pill:hover { border-color: var(--border-strong); }
 .ac-pill.is-active {
   background: var(--action);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--action);
 }
 .ac-pill:focus-visible { outline: none; box-shadow: var(--focus-ring); }
@@ -192,7 +192,7 @@
 }
 .ac-seg__btn.is-active {
   background: var(--action);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 700;
   box-shadow: 0 1px 3px rgba(26, 44, 51, .2);
 }
@@ -488,16 +488,16 @@
 .ac-btn--primary {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--on-accent);
 }
 .ac-btn--primary:hover { background: var(--action-hover); border-color: var(--action-hover); }
 
 .ac-btn--success {
   background: var(--success);
   border-color: var(--success);
-  color: #fff;
+  color: var(--on-accent);
 }
-.ac-btn--success:hover { background: #258a38; border-color: #258a38; }
+.ac-btn--success:hover { background: var(--success-hover); border-color: var(--success-hover); }
 
 .ac-btn--danger {
   background: var(--surface);
@@ -527,7 +527,7 @@
   border: none;
   cursor: pointer;
   background: var(--action);
-  color: #fff;
+  color: var(--on-accent);
   font-family: var(--font-body);
   font-size: var(--fs-meta);
   font-weight: 700;
@@ -541,7 +541,7 @@
 .ac-headBtn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 .ac-headBtn--success { background: var(--success); }
-.ac-headBtn--success:hover { background: #258a38; }
+.ac-headBtn--success:hover { background: var(--success-hover); }
 
 /* Slate variant for content-creation head buttons the design hardcodes to
    #425f7f rather than the per-role --action (e.g. "+ New assignment", line
@@ -605,7 +605,7 @@
 .ac-menu__item__meta {
   font-size: 10.5px;
   font-weight: 500;
-  color: var(--ink-3, #6b7c83);
+  color: var(--ink-3);
 }
 
 /* ── Card grid ─────────────────────────────────────────────────────────── */
@@ -729,7 +729,7 @@
 .ac-cardBtn--primary {
   background: var(--action);
   border-color: var(--action);
-  color: #fff;
+  color: var(--on-accent);
 }
 .ac-cardBtn--primary:hover:not(:disabled) {
   background: var(--action-hover);
