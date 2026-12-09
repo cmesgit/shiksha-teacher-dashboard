@@ -176,7 +176,7 @@ export function CompanionSetupDialog({ onClose, bindingId }) {
             screen sharing, audio, video and chat keep working without it.
           </p>
           <ol className="sa-steps">
-            <li>Install the official Shiksha companion app on that computer.</li>
+            <li>Install the official Shiksha companion app on that computer (Windows only for now).</li>
             <li>Open it and sign in.</li>
             <li>Type the code it shows below.</li>
           </ol>
