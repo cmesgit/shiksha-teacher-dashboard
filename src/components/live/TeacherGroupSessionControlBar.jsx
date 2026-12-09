@@ -9,6 +9,9 @@ import { useToast } from "../../contexts/ToastContext";
 
 export default function TeacherGroupSessionControlBar({
   onLeave,
+  // When set, Leave asks first instead of disconnecting (the host's
+  // Leave / End-for-everyone choice — GroupSessionLive owns the dialog).
+  onLeaveRequest = null,
   role,
   activePanel,
   onTogglePanel,
@@ -212,6 +215,7 @@ export default function TeacherGroupSessionControlBar({
   };
 
   const leaveRoom = async () => {
+    if (onLeaveRequest) { onLeaveRequest(); return; }
     await room.disconnect();
     if (onLeave) onLeave();
   };
