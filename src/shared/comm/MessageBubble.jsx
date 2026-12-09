@@ -3,7 +3,7 @@
 //   teacher_ui/src/shared/comm/MessageBubble.jsx
 //
 // One message. Handles all five message_type values the backend can send
-// (TEXT / IMAGE / FILE / SYSTEM / ANNOUNCEMENT), a soft-deleted tombstone,
+// (Text / image / file / system / announcement), a soft-deleted tombstone,
 // a reply-to preview, an inline reaction summary + picker, and a hover/tap
 // action menu (Reply · React · Copy · Delete · Report) — CC-010.
 import { useState, useRef, useEffect } from "react";

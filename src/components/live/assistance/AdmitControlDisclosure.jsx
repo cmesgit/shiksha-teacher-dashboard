@@ -1,7 +1,7 @@
 /**
  * OD-01's admit-time disclosure.
  *
- * 🔴 A hard requirement on RC-011, not a nicety. OD-01 resolved that in an
+ * Note: A hard requirement on RC-011, not a nicety. OD-01 resolved that in an
  * **instant collaboration** anyone the host admitted may ask to control the
  * host's desktop — including an `InstantCollaborationGuest`, whose entire
  * identity is a display name they typed. From architecture-decisions.md:
@@ -12,7 +12,7 @@
  *    request desktop control, is exactly the kind of silent widening this pack
  *    exists to prevent."
  *
- * Two conditions, both load-bearing in OPPOSITE directions:
+ * Two conditions, both essential in OPPOSITE directions:
  *
  *   - `instant` only. In a scheduled classroom OD-01 keeps control
  *     teacher-initiated, so admitting confers no such standing and saying it

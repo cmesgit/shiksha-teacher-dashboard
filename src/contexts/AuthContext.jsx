@@ -323,7 +323,7 @@ export function AuthProvider({ children }) {
 
   // ── Switch between already-held teaching tracks (no password) ──────────────
   // Moves an in-track teacher between Academy/Skill-Dev without re-confirming the
-  // PIN (POST /accounts/context/teacher/track/). Same per-track
+  // account password (POST /accounts/context/teacher/track/). Same per-track
   // gates as enterTeacherMode.
   const switchTrack = async (track) => {
     try {
@@ -461,7 +461,7 @@ export function AuthProvider({ children }) {
   // "academy" | "skill". Skill goes live immediately; academy lands in the
   // admin review queue (`needs_review` in the response).
   //
-  // ⚠ DELIBERATELY DOES NOT BOOTSTRAP. `bootstrap()` sets loading=true, and
+  // Note: Deliberately does not bootstrap. `bootstrap()` sets loading=true, and
   // App.jsx renders `<RouteFallback />` for the whole app while loading —
   // which UNMOUNTS the route tree, destroying the calling screen's state. The
   // symptom is brutal to diagnose: the POST returns 201, the track really is

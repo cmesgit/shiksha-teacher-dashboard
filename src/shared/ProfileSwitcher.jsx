@@ -352,7 +352,7 @@ export default function ProfileSwitcher({ teacherSignupUrl, learnUrl, teachUrl, 
   const [pendingDest,  setPendingDest]  = useState("");
 
   // Entry point for a track button. While already teaching we flip tracks
-  // directly. From a non-teaching context we ATTEMPT ENTRY WITH NO PIN first
+  // directly. From a non-teaching context we attempt entry with no PIN first
   // and only prompt if the server says one is set — so the overwhelming
   // majority of teachers, who have no PIN, go straight through with no modal
   // and no extra round trip. Previously this always opened a password modal.

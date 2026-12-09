@@ -2,20 +2,20 @@
  * ─────────────────────────────────────────────────────────────────────────
  * The persistent banner during control, and the notice when it ends.
  *
- * 🔴 **Stop is always present and always first.** frontend-ux calls the
+ * Note: **Stop is always present and always first.** frontend-ux calls the
  * banner "persistent" for both sides, and the native prompt promises "Stop
  * anytime". A Stop that is behind a menu, or that disappears when the window
  * is small, breaks a promise the consent dialog already made — which is why
  * it is the first control in DOM order and never conditional.
  *
- * 🔴 **Resume is an intent, not a resume.** The host's browser can only
+ * Note: **Resume is an intent, not a resume.** The host's browser can only
  * record that they want control back; `resume-intent` then requires a fresh
  * native physical reapproval on the companion before anything is injected
  * again. api-contracts.md: "no browser-only resume". A button labelled
  * "Resume" that silently restarted input would be exactly the unattended
  * path this design exists to prevent, so the label says what really happens.
  *
- * 🔴 Status is never carried by colour alone — each state has a text label
+ * Note: Status is never carried by colour alone — each state has a text label
  * and a non-colour marker, per the accessibility rules in frontend-ux.
  */
 import React, { useCallback, useState } from "react";
