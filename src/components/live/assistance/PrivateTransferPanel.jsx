@@ -67,6 +67,63 @@ const REASON_TEXT = Object.freeze({
 });
 const reasonText = (r) => REASON_TEXT[r] || null;
 
+/* 🔴 How a transfer ENDED, in the words the person needs — one line each,
+ * and never the machine state. The sender is told whether the file arrived;
+ * the recipient is told what became of one they were offered. A transfer
+ * that ended is gone from the server's live window (see `outcomes` in
+ * useFileTransfers.js), so this is the only place either of them finds out. */
+export const OUTCOME_TEXT = Object.freeze({
+  /* 🔴 Only the SENDER is told about a success. The recipient already has a
+   * card of their own for a file that arrived, with Save and Discard on it —
+   * and once they have chosen, this tab does not know which they picked, so
+   * any verdict here would be a guess. `received` means the bytes were
+   * verified, not that anybody kept them. */
+  received: {
+    mine: (who) => `Delivered to ${who}. They have the file.`,
+    theirs: null,
+    tone: "ok",
+  },
+  /* 🔴 `rejected`, not "declined" — the server's own word
+   * (`transfers.py::REJECTED`). A key that is not one of the eight states in
+   * TRANSITIONS silently renders nothing, which is how declining a file
+   * showed the recipient an empty panel. Every terminal state is spelled
+   * here, from that module, and nothing else. */
+  rejected: {
+    mine: (who) => `${who} declined it. Nothing was sent.`,
+    theirs: () => "You declined it. Nothing was sent.",
+    tone: "no",
+  },
+  cancelled: {
+    mine: () => "Cancelled. The file did not arrive.",
+    theirs: () => "Cancelled before it arrived.",
+    tone: "no",
+  },
+  failed: {
+    mine: (who) => `It did not reach ${who} — the file was not what they received. Try again.`,
+    theirs: () => "What arrived did not match what was offered, so it was thrown away.",
+    tone: "bad",
+  },
+  expired: {
+    mine: (who) => `${who} did not answer in time. Nothing was sent.`,
+    theirs: () => "The offer expired before you answered.",
+    tone: "no",
+  },
+});
+
+/* The eight states in transfers.py::TRANSITIONS, minus the three live ones.
+ * A state missing here renders nothing at all, so it is checked by a test. */
+export const TERMINAL_STATES = Object.freeze(
+  ["rejected", "received", "failed", "cancelled", "expired"],
+);
+
+const outcomeLine = (o) => {
+  const spec = OUTCOME_TEXT[o?.state];
+  if (!spec) return null;
+  const say = o.mine ? spec.mine : spec.theirs;
+  if (!say) return null;
+  return { text: say(o.other || "them"), tone: spec.tone };
+};
+
 export default function PrivateTransferPanel() {
   const assistance = useAssistanceOptional();
   const room = useRoomContext();
@@ -127,6 +184,10 @@ export default function PrivateTransferPanel() {
   const theirs = transfers.filter((t) => t.recipient?.user_id === me);
   const ready = ft.ready || {};
   const readyIds = Object.keys(ready);
+  const outcomes = ft.outcomes || {};
+  /* A file still waiting to be saved says more than the verdict that put it
+   * there, so the verdict waits its turn. */
+  const outcomeIds = Object.keys(outcomes).filter((id) => !(id in ready));
 
   const controlBlocked = (userId) => blockedBy.has(userId);
 
@@ -265,6 +326,24 @@ export default function PrivateTransferPanel() {
           )}
         </article>
       ))}
+
+      {outcomeIds.map((id) => {
+        const line = outcomeLine(outcomes[id]);
+        if (!line) return null;
+        return (
+          <article key={id} className={`pt-card pt-card--${line.tone}`}>
+            <h5>{outcomes[id].name}</h5>
+            <p className="pt-meta">{line.text}</p>
+            <button
+              type="button"
+              className="pt-decline"
+              onClick={() => ft.dismissOutcome(id)}
+            >
+              Dismiss
+            </button>
+          </article>
+        );
+      })}
 
       {readyIds.map((id) => (
         <article key={id} className="pt-card pt-card--done">

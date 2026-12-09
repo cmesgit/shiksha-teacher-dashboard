@@ -574,3 +574,9 @@
   font-weight: 700;
   color: #14181f;
 }
+
+/* How a transfer ended. `--done` is a file waiting to be saved; these three
+   are the verdict on one that is over. */
+.pt-card--ok { border-left: 3px solid #15803d; }
+.pt-card--no { border-left: 3px solid #94a3b8; }
+.pt-card--bad { border-left: 3px solid #b91c1c; }

@@ -67,6 +67,20 @@ const DATA_TOPIC = "shiksha.collab.bind.v1";
 const ASK = "bind-who";
 const TELL = "bind-is";
 const ASK_TIMEOUT_MS = 4000;
+/* 🔴 Ask more than once inside that window.
+ *
+ * A data packet addressed to ONE identity is dropped outright if the sending
+ * room does not yet know that identity, and a participant who has just
+ * connected is not known for a moment. A single ask fired in that moment is
+ * simply lost, and the person is told the other side "can't receive files
+ * right now" — a plain lie that goes away if they try again. Proven on the
+ * real stack: a peer asking at join time got no answer, and the identical
+ * second ask was answered at once.
+ *
+ * Re-asking is free and safe: the answer carries the binding id, the asker
+ * keeps the first one it gets, and a peer answers at most once a second. */
+const ASK_RETRY_MS = 1200;
+
 /** One answer per peer per second (`realtime-event-contracts.md`'s ceiling
  *  for this topic). Without it a peer can make this tab publish as fast as it
  *  can ask — small packets, but an amplifier all the same. */
@@ -85,6 +99,7 @@ export function useFileTransfers({
   const [progress, setProgress] = useState({});     // id -> bytes moved
   const [notes, setNotes] = useState({});           // id -> short machine reason
   const [ready, setReady] = useState({});           // id -> {name, size, mime}
+  const [outcomes, setOutcomes] = useState({});     // id -> how it ENDED
   const blobs = useRef(new Map());                  // id -> Blob (never in state)
   const outgoing = useRef(new Map());               // id -> File waiting to be sent
   const started = useRef(new Set());                // ids this tab has already started
@@ -95,6 +110,33 @@ export function useFileTransfers({
   transfersRef.current = transfers;
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
+
+  /* 🔴 A finished transfer disappears, and a person who is not told what
+   * happened to a file they sent has not been told anything.
+   *
+   * The snapshot only carries `offered` / `accepted` / `sending`; the moment
+   * the recipient's receipt lands, the server's record is terminal and the
+   * row drops out of `transfers` entirely. Rendering the snapshot alone
+   * therefore shows a send that worked and a send that failed identically —
+   * as an empty form. Found by sending a real file from a real browser: the
+   * bytes arrived, the server said `received`, and the sender's panel showed
+   * nothing at all.
+   *
+   * So when a transfer this tab was tracking leaves the live window, ask the
+   * server once what it ended as and keep that answer on screen until the
+   * person dismisses it. `readTransfer` is the only source trusted for the
+   * verdict — never this tab's own hopes about the bytes it wrote. */
+  const seenLive = useRef(new Set());
+  const resolving = useRef(new Set());
+
+  const dismissOutcome = useCallback((id) => {
+    setOutcomes((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }, []);
 
   const note = useCallback((id, reason) => {
     setNotes((prev) => (prev[id] === reason ? prev : { ...prev, [id]: reason }));
@@ -117,15 +159,21 @@ export function useFileTransfers({
 
     let resolve;
     const promise = new Promise((r) => { resolve = r; });
+    const send = () => room.localParticipant.publishData(encode({ v: 1, t: ASK }), {
+      reliable: true, topic: DATA_TOPIC, destinationIdentities: [identity],
+    }).catch(() => {});
+
+    const retry = setInterval(send, ASK_RETRY_MS);
     const timer = setTimeout(() => {
+      clearInterval(retry);
       pendingAsks.current.delete(identity);
       resolve(null);
     }, ASK_TIMEOUT_MS);
-    pendingAsks.current.set(identity, { resolve, timer, promise });
+    /* The answer handler clears `timer`; it must clear this too, so stash it
+     * where that handler can reach it. */
+    pendingAsks.current.set(identity, { resolve, timer, retry, promise });
 
-    room.localParticipant.publishData(encode({ v: 1, t: ASK }), {
-      reliable: true, topic: DATA_TOPIC, destinationIdentities: [identity],
-    }).catch(() => {});
+    send();
     return promise;
   }, [room]);
 
@@ -162,6 +210,7 @@ export function useFileTransfers({
         if (typeof msg.binding_id !== "string" || !msg.binding_id
             || msg.binding_id.length > BINDING_ID_MAX) return;
         clearTimeout(waiting.timer);
+        clearInterval(waiting.retry);
         pendingAsks.current.delete(participant.identity);
         knownBindings.current.set(participant.identity, msg.binding_id);
         waiting.resolve(msg.binding_id);
@@ -348,6 +397,44 @@ export function useFileTransfers({
     }
   }, [transfers, room, enabled, currentUserId, note]);
 
+  /* The live window is the only thing that tells us a transfer ended; see
+   * the block comment on `seenLive`. */
+  useEffect(() => {
+    if (!enabled) return;
+    const live = new Set(transfers.map((t) => t.id));
+    for (const t of transfers) seenLive.current.add(t.id);
+    for (const id of [...seenLive.current]) {
+      if (live.has(id) || resolving.current.has(id)) continue;
+      /* 🔴 Resolve each id ONCE, and never clear a verdict because the id
+       * came back. Snapshot polls overlap: a response sent before the
+       * decision lands still lists the transfer, so an id can reappear for
+       * one poll after it ended. An earlier version of this treated that as
+       * a re-offer and wiped the verdict, which is why declining a file
+       * showed the person nothing at all. A genuinely new offer is a new
+       * row with a new id, so there is nothing to supersede. */
+      seenLive.current.delete(id);
+      resolving.current.add(id);
+      (async () => {
+        const fresh = await actionsRef.current.readTransfer(id).catch(() => null);
+        if (!fresh) {
+          // Gone, or no longer ours to read. Let a later poll try again.
+          resolving.current.delete(id);
+          return;
+        }
+        setOutcomes((prev) => ({
+          ...prev,
+          [id]: {
+            state: fresh.state,
+            name: fresh.name,
+            mine: fresh.sender?.user_id === currentUserId,
+            other: (fresh.sender?.user_id === currentUserId
+              ? fresh.recipient : fresh.sender)?.display_name || "",
+          },
+        }));
+      })();
+    }
+  }, [transfers, enabled, currentUserId]);
+
   /* ── actions the panel calls ──────────────────────────────────────── */
 
   const cancel = useCallback(async (id, reason = "user_cancel") => {
@@ -380,17 +467,27 @@ export function useFileTransfers({
     for (const ac of abortRefs.current.values()) ac.abort();
     abortRefs.current.clear();
     blobs.current.clear();
+    // An ask in flight owns a timeout AND a retry interval; leaving either
+    // running would keep publishing into a room this tab has left.
+    for (const { timer, retry, resolve } of pendingAsks.current.values()) {
+      clearTimeout(timer);
+      clearInterval(retry);
+      resolve(null);
+    }
+    pendingAsks.current.clear();
   }, []);
 
   return useMemo(() => ({
-    progress, notes, ready, offerFile, cancel, save, discard,
+    progress, notes, ready, outcomes, dismissOutcome,
+    offerFile, cancel, save, discard,
     knownIdentity: (identity) => knownBindings.current.get(identity) || null,
     /** True once this tab holds a File for an offer it made — i.e. this is
      *  the tab that can actually send it. */
     canSend: (id) => outgoing.current.has(id),
     maxBytes: MAX_REALTIME_BYTES,
     identityFor: (userId) => participantIdentity(userId, sessionId),
-  }), [progress, notes, ready, offerFile, cancel, save, discard, sessionId]);
+  }), [progress, notes, ready, outcomes, dismissOutcome,
+    offerFile, cancel, save, discard, sessionId]);
 }
 
 export default useFileTransfers;

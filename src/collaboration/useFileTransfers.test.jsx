@@ -100,6 +100,51 @@ describe("binding discovery", () => {
     expect(sent.options.destinationIdentities).toEqual([PEER_IDENTITY]);
   });
 
+  it("asks again within the window, because the first ask can be dropped", async () => {
+    // Proven on the real stack: a peer that has only just connected is not
+    // yet a known identity, and a packet addressed to it is discarded. One
+    // ask would report "they cannot receive files" to a peer who can.
+    vi.useFakeTimers();
+    try {
+      const { room, view } = setup();
+      view.result.current.offerFile({
+        file: Object.assign(new Blob([new Uint8Array(4)]), { name: "a.pdf" }),
+        recipientIdentity: PEER_IDENTITY,
+      }).catch(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(room.state.published).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(2600);
+      expect(room.state.published.length).toBeGreaterThan(1);
+      // Every one of them is still the directed ask, never a broadcast.
+      for (const p of room.state.published) {
+        expect(p.msg).toEqual({ v: 1, t: "bind-who" });
+        expect(p.options.destinationIdentities).toEqual([PEER_IDENTITY]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops asking the moment it is answered", async () => {
+    vi.useFakeTimers();
+    try {
+      const { room, view } = setup();
+      view.result.current.offerFile({
+        file: Object.assign(new Blob([new Uint8Array(4)]), { name: "a.pdf" }),
+        recipientIdentity: PEER_IDENTITY,
+      }).catch(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      room.emit("dataReceived",
+        new TextEncoder().encode(JSON.stringify({ v: 1, t: "bind-is", binding_id: "peer-binding" })),
+        { identity: PEER_IDENTITY }, undefined, "shiksha.collab.bind.v1");
+      const asks = room.state.published.filter((p) => p.msg.t === "bind-who").length;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(room.state.published.filter((p) => p.msg.t === "bind-who")).toHaveLength(asks);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("never answers data with no attributable sender", async () => {
     const { room } = setup();
     act(() => {
@@ -328,4 +373,74 @@ describe("sending", () => {
       transfers: [], actions, enabled: true,
     };
   }
+});
+
+describe("how a transfer ended", () => {
+  const ENDED = {
+    id: "t-9", version: 5, state: "received", name: "a.pdf",
+    sender: { user_id: ME, display_name: "Me" },
+    recipient: { user_id: PEER, display_name: "Pat" },
+  };
+  const LIVE = { ...ENDED, state: "sending" };
+
+  it("asks the server what it ended as once it leaves the live window", async () => {
+    // 🔴 The snapshot only carries offered/accepted/sending. A finished
+    // transfer simply disappears, so without this the sender's panel shows a
+    // delivery and a failure identically — as an empty form.
+    const readTransfer = vi.fn(async () => ENDED);
+    const { view, props } = setup({ actions: makeActions({ readTransfer }), transfers: [LIVE] });
+    await act(async () => { view.rerender({ ...props, transfers: [] }); });
+    await waitFor(() => expect(view.result.current.outcomes["t-9"]).toBeTruthy());
+    expect(readTransfer).toHaveBeenCalledWith("t-9");
+    expect(view.result.current.outcomes["t-9"]).toMatchObject({
+      state: "received", mine: true, other: "Pat",
+    });
+  });
+
+  it("takes the verdict from the server, never from this tab's hopes", async () => {
+    const readTransfer = vi.fn(async () => ({ ...ENDED, state: "failed" }));
+    const { view, props } = setup({ actions: makeActions({ readTransfer }), transfers: [LIVE] });
+    await act(async () => { view.rerender({ ...props, transfers: [] }); });
+    await waitFor(() => expect(view.result.current.outcomes["t-9"]?.state).toBe("failed"));
+  });
+
+  it("says nothing when the record is gone or no longer ours to read", async () => {
+    const readTransfer = vi.fn(async () => { throw new Error("404"); });
+    const { view, props } = setup({ actions: makeActions({ readTransfer }), transfers: [LIVE] });
+    await act(async () => { view.rerender({ ...props, transfers: [] }); });
+    await waitFor(() => expect(readTransfer).toHaveBeenCalled());
+    expect(view.result.current.outcomes["t-9"]).toBeUndefined();
+  });
+
+  it("keeps the verdict when an overlapping poll lists the transfer again", async () => {
+    /* 🔴 The bug this pins: snapshot polls overlap, so a response sent before
+     * the decision landed still carries the transfer. Treating that as a new
+     * offer wiped the verdict — which is exactly why declining a file showed
+     * the recipient nothing at all in a real browser. */
+    const DECLINED = { ...ENDED, state: "declined" };
+    const readTransfer = vi.fn(async () => DECLINED);
+    const OFFERED = { ...ENDED, state: "offered" };
+    const { view, props } = setup({
+      actions: makeActions({ readTransfer }), transfers: [OFFERED],
+    });
+    await act(async () => { view.rerender({ ...props, transfers: [] }); });
+    await waitFor(() => expect(view.result.current.outcomes["t-9"]).toBeTruthy());
+    // The stale poll, arriving after the decision.
+    await act(async () => { view.rerender({ ...props, transfers: [OFFERED] }); });
+    expect(view.result.current.outcomes["t-9"]).toBeTruthy();
+    await act(async () => { view.rerender({ ...props, transfers: [] }); });
+    expect(view.result.current.outcomes["t-9"]).toMatchObject({ state: "declined" });
+    expect(readTransfer).toHaveBeenCalledTimes(1);
+  });
+
+  it("dismissing clears it", async () => {
+    const { view, props } = setup({
+      actions: makeActions({ readTransfer: vi.fn(async () => ENDED) }),
+      transfers: [LIVE],
+    });
+    await act(async () => { view.rerender({ ...props, transfers: [] }); });
+    await waitFor(() => expect(view.result.current.outcomes["t-9"]).toBeTruthy());
+    act(() => { view.result.current.dismissOutcome("t-9"); });
+    expect(view.result.current.outcomes["t-9"]).toBeUndefined();
+  });
 });
