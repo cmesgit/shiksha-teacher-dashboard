@@ -229,6 +229,64 @@
   --st-completed-bg: var(--success-soft);
   --st-cancelled:    var(--danger);
   --st-cancelled-bg: var(--danger-soft);
+
+  /* Pressed/hover state of a --success fill (academyScreens, quiz builder) */
+  --success-hover: #258a38;
+
+  /* ── Quiz screens ──────────────────────────────────────────────────────
+     Exact values lifted from the quiz stylesheets when their literal hex was
+     routed through tokens (quiz-bank / quiz-builder / quiz-view /
+     quiz-analytics / quiz-draft-preview). No near-match existed above, so
+     each keeps its original rendered colour. Light-only, like the stylesheets
+     they came from — no dark overrides yet. */
+  --quiz-ink-soft:        #4b5563;   /* choice / meta text (bank, draft preview) */
+  --quiz-ink-sub:         #5a6b78;   /* bank page subtitle */
+  --quiz-academy-hover:   #d8e3e5;   /* hover on an --academy-soft fill */
+  --quiz-ai-hover:        #fdf0e0;   /* hover on the AI (skill-soft) button */
+
+  /* Difficulty / status chips */
+  --quiz-easy-ink:        #1f8a45;
+  --quiz-easy-border:     #a7e3bf;
+  --quiz-medium-bg:       #fff4e0;
+  --quiz-medium-ink:      #b45309;
+  --quiz-hard-bg:         #fdeaea;
+  --quiz-hard-border:     #f5c6c6;
+
+  /* Quiz view (mint answer palette) */
+  --quiz-mint:            #38b89a;
+  --quiz-mint-hover:      #2ea688;
+  --quiz-mint-soft:       #e6f9f5;
+  --quiz-mint-tint:       #d4f5ec;
+  --quiz-mint-ink:        #1a7a61;
+
+  /* Quiz draft preview (indigo-tinted neutrals + material status hues) */
+  --quiz-dp-ink:          #1a1f36;
+  --quiz-dp-muted:        #8891b0;
+  --quiz-dp-faint:        #94a3b8;
+  --quiz-dp-bg:           #f7f8fc;
+  --quiz-dp-border:       #dde1f0;
+  --quiz-dp-divider:      #f0f0f8;
+  --quiz-dp-option-border:#eef0f8;
+  --quiz-dp-option-bg:    #fafbff;
+  --quiz-dp-indigo:       #5c6bc0;
+  --quiz-dp-indigo-soft:  #e8eaf6;
+  --quiz-dp-indigo-ink:   #3949ab;
+  --quiz-dp-green:        #43a047;
+  --quiz-dp-green-deep:   #2e7d32;
+  --quiz-dp-green-border: #81c784;
+  --quiz-dp-green-tint:   #f1f8f1;
+  --quiz-dp-green-soft:   #e8f5e9;
+  --quiz-dp-amber-bg:     #fff8e1;
+  --quiz-dp-amber-border: #ffe082;
+  --quiz-dp-orange-ink:   #e65100;
+  --quiz-dp-orange-bg:    #fff3e0;
+  --quiz-dp-orange-border:#ffcc80;
+  --quiz-dp-red-ink:      #c62828;
+  --quiz-dp-error-bg:     #fff3f3;
+  --quiz-dp-error-border: #ffb3b3;
+  --quiz-dp-explain-bg:   #fffef0;
+  --quiz-dp-explain-rule: #f9a825;
+  --quiz-dp-explain-ink:  #5d4037;
 }
 
 /* ── Tour token layer (TOUR_SYSTEM_SPEC.md §9.1 — required, C6) ─────────
@@ -428,6 +486,20 @@
 
   --sh-card:  0 1px 3px rgba(0, 0, 0, .3);
   --sh-modal: 0 20px 60px rgba(0, 0, 0, .6);
+
+  /* Quiz screens — only the neutral ink/surface tokens follow the theme
+     (their #fff backgrounds now resolve through --surface, which darkens);
+     status tints keep their light values and the dark ink that sits on them. */
+  --quiz-ink-soft:         var(--ink-2);
+  --quiz-ink-sub:          var(--ink-muted);
+  --quiz-dp-ink:           var(--ink);
+  --quiz-dp-muted:         var(--ink-muted);
+  --quiz-dp-faint:         var(--ink-faint);
+  --quiz-dp-bg:            var(--surface-alt);
+  --quiz-dp-border:        var(--border);
+  --quiz-dp-divider:       var(--divider);
+  --quiz-dp-option-border: var(--border);
+  --quiz-dp-option-bg:     var(--surface-muted);
 }
 
 /* Role chrome in dark. The sidebar keeps its hue but drops in value, so the

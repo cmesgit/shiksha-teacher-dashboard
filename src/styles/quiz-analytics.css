@@ -3,11 +3,11 @@
 .qa-error { color: var(--danger); }
 
 .qa-back {
-  display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--card-border); background: #fff;
+  display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--card-border); background: var(--surface);
   border-radius: var(--radius-btn); padding: 6px 12px; font: 600 12px var(--font-body); color: var(--ink-2);
   cursor: pointer; margin-bottom: 14px;
 }
-.qa-back:hover { background: #f4f6f8; }
+.qa-back:hover { background: var(--surface-alt); }
 .qa-title { font: 700 18px var(--font-display); margin: 0 0 16px; }
 
 .qa-stat-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
@@ -50,8 +50,8 @@
 
 .qa-not-attempted-body { font: 400 12px/1.6 var(--font-body); color: var(--ink-3); }
 .qa-remind-btn {
-  margin-top: 10px; width: 100%; border: 1px solid var(--acc-border, #cfdbe6); background: var(--academy-soft);
+  margin-top: 10px; width: 100%; border: 1px solid var(--acc-border, var(--border-strong)); background: var(--academy-soft);
   color: var(--academy); border-radius: var(--radius-btn); padding: 8px 14px; font: 700 12px var(--font-body); cursor: pointer;
 }
-.qa-remind-btn:hover:not(:disabled) { background: #d8e3e5; }
+.qa-remind-btn:hover:not(:disabled) { background: var(--quiz-academy-hover); }
 .qa-remind-btn:disabled { opacity: .7; cursor: not-allowed; }

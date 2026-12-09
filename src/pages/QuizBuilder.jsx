@@ -175,6 +175,37 @@ export default function QuizBuilder() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiNote, setAiNote] = useState(null);
 
+  // ── Unsaved-changes guard ───────────────────────────────────────────────
+  // The builder holds a whole paper in local state; leaving used to drop it
+  // without a word. The app runs on <BrowserRouter>, so react-router's
+  // useBlocker (data routers only) is unavailable: we guard the tab close
+  // and the builder's own exits. The baseline is taken once loading ends.
+  const formSnapshot = useMemo(
+    () => JSON.stringify([title, quizType, timeLimit, negativeMarks, questions, sections, chapterValue]),
+    [title, quizType, timeLimit, negativeMarks, questions, sections, chapterValue]
+  );
+  const baselineRef = useRef(null);
+  const leavingRef = useRef(false);
+  useEffect(() => {
+    if (!loading && baselineRef.current === null) baselineRef.current = formSnapshot;
+  }, [loading, formSnapshot]);
+  const isDirty = baselineRef.current !== null && baselineRef.current !== formSnapshot;
+  useEffect(() => {
+    if (!isDirty) return undefined;
+    const onBeforeUnload = (e) => {
+      if (leavingRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
+  function leave(to) {
+    if (isDirty && !window.confirm("You have unsaved changes to this quiz. Leave without saving?")) return;
+    leavingRef.current = true;
+    navigate(to);
+  }
+
   useEffect(() => {
     if (!quizIdParam) return;
     let cancelled = false;
@@ -607,6 +638,7 @@ export default function QuizBuilder() {
       } else {
         toast.success("Draft saved");
       }
+      leavingRef.current = true;
       navigate(`/teacher/classes/${subjectId}/quizzes`);
     } catch (err) {
       // Field errors (e.g. {"batch_ids": ["You do not teach …"]}) carry no
@@ -626,7 +658,7 @@ export default function QuizBuilder() {
   return (
     <div className="qb-page">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <button className="qb-back" onClick={() => navigate(subjectId ? `/teacher/classes/${subjectId}/quizzes` : "/teacher/quizzes")}>
+        <button className="qb-back" onClick={() => leave(subjectId ? `/teacher/classes/${subjectId}/quizzes` : "/teacher/quizzes")}>
           ← Back to quizzes
         </button>
         <TourHeaderButton pathname={pathname} />
@@ -782,7 +814,7 @@ export default function QuizBuilder() {
         <button
           type="button"
           className="qb2-reassure__btn"
-          onClick={() => navigate("/teacher/quiz-bank")}
+          onClick={() => leave("/teacher/quiz-bank")}
         >
           Bank settings
         </button>
