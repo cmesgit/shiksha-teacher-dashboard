@@ -102,7 +102,13 @@ export default function QuizDraftPreview() {
   // Falls back to is_assigned, not the retiring is_published mirror — see
   // Quizzes.jsx's handleDelete. Only reached when review_status is absent.
   const reviewStatus = quiz.review_status || (quiz.is_assigned ? "approved" : "draft");
-  const canSubmit = quiz.is_editable !== false && (reviewStatus === "draft" || reviewStatus === "rejected");
+  // Bank review and student visibility are separate since Phase 1: an
+  // ASSIGNED quiz is live whatever its review status, so it must never read
+  // "Not visible to students" (prod showed that on live quizzes). Edit and
+  // Submit are the owner's; a co-teacher can read this page but the server
+  // refuses both for them.
+  const isOwner = quiz.is_owner !== false;
+  const canSubmit = isOwner && quiz.is_editable !== false && (reviewStatus === "draft" || reviewStatus === "rejected");
 
   const BANNER_COPY = {
     draft: { cls: "qdp-draft-badge", text: "DRAFT — Not visible to students" },
@@ -110,7 +116,9 @@ export default function QuizDraftPreview() {
     approved: { cls: "qdp-draft-badge qdp-badge--approved", icon: IoCheckmarkCircle, text: "Approved — live for students" },
     rejected: { cls: "qdp-draft-badge qdp-badge--rejected", icon: IoWarningOutline, text: "Changes requested by admin" },
   };
-  const banner = BANNER_COPY[reviewStatus] || BANNER_COPY.draft;
+  const banner = quiz.is_assigned && reviewStatus !== "approved"
+    ? { cls: "qdp-draft-badge qdp-badge--approved", icon: IoCheckmarkCircle, text: "Live for students" }
+    : BANNER_COPY[reviewStatus] || BANNER_COPY.draft;
   const BannerIcon = banner.icon;
 
   return (
