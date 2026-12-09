@@ -3,7 +3,7 @@
 // PARALLEL COPY across the two dashboard apps; shared/sync.mjs does not cover
 // screen components. Change one, change the other.
 //
-// ⚠ The design's string is "You're offline. Showing what was saved at 8:52 AM.
+// Note: The design's string is "You're offline. Showing what was saved at 8:52 AM.
 // Joining a class needs a connection." That middle sentence is a CLAIM about
 // cached data, and it is only true if a successful load actually happened —
 // these dashboards fetch fresh and keep nothing on disk. So the time is the

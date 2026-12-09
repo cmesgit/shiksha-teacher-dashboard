@@ -1,7 +1,7 @@
 /**
  * Shared LiveKit RoomOptions for every room in this app.
  *
- * WHY THIS FILE EXISTS
+ * Why this file exists
  * --------------------
  * Every `<LiveKitRoom>` mount here was passing serverUrl/token/connect and
  * nothing else, so all of them ran on livekit-client's bare defaults — and

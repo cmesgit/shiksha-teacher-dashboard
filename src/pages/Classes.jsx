@@ -6,7 +6,7 @@ import "../styles/classes.css";
 import { LoadingState, ErrorState, EmptyState } from "../components/StateViews";
 
 export default function Classes() {
-  const { subjectId } = useParams(); // ✅ correct param name
+  const { subjectId } = useParams(); // correct param name
 
   const [hoveredTitle, setHoveredTitle] = useState("Assignments");
   const [dashboard, setDashboard] = useState(null);

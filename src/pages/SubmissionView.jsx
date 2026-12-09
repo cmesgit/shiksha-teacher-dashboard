@@ -53,7 +53,7 @@ export default function SubmissionView() {
         file: s.submitted_file,
         fileName: s.submitted_file_name || "",
 
-        // ✅ already correct
+        // already correct
         submissionStatus: s.submission_status || "",
         marksObtained: s.marks_obtained,
         maxMarks: s.max_marks,
@@ -231,7 +231,7 @@ export default function SubmissionView() {
                         {student.status}
                       </span>
 
-                      {/* ✅ Late / On time */}
+                      {/* Late / On time */}
                       {student.status === "Submitted" && (
                         <span
                           style={{

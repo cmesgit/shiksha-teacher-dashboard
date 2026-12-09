@@ -15,7 +15,7 @@
 //   a      Quick actions ..... routes; each needs a subject — see below
 //   b      Grading queue ..... /dashboard/ grading_queue[] + grading_count
 //   c      Batch progress .... /courses/teacher/my-batches/
-//   d      Attendance ........ DOES NOT EXIST — honest empty state
+//   d      Attendance ........ Does not exist — honest empty state
 //   cal    month calendar .... the three date-bearing collections
 //
 // ── Three things the design gets wrong that this file deliberately does

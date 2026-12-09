@@ -1,3 +1,11 @@
+/*
+ * The teacher's view inside a live class (LiveKit room).
+ *
+ * Renders the video grid, chat and controls. Teacher-only actions call the
+ * livestream API: extend the class (/extend/), remove a student
+ * (/remove/) and force-mute (/mute/). The server enforces who may do
+ * these; the buttons here only reflect it.
+ */
 import { useTracks, VideoTrack, useRoomContext } from "@livekit/components-react";
 import { Track } from "livekit-client";
 import LiveChatPanel from "./LiveChatPanel";
@@ -75,7 +83,7 @@ export default function ClassroomUI({
   };
 
 
-  /* ───── SESSION DURATION TIMER — lives in the sidebar's session-info
+  /* ───── session duration timer — lives in the sidebar's session-info
      block now (spec section 10), not the control bar. ───── */
   const [elapsed, setElapsed] = useState(0);
   const startRef = useRef(null);
@@ -138,7 +146,7 @@ export default function ClassroomUI({
     };
   }, []);
 
-  /* ───── RE-RENDER ON PARTICIPANT TRACK CHANGES ─────
+  /* ───── re-render on participant track changes ─────
      LiveKit doesn't auto-trigger React re-renders when a remote
      participant mutes/unmutes — so we force one by bumping a tick.
   */
@@ -165,7 +173,7 @@ export default function ClassroomUI({
     };
   }, [room]);
 
-  /* ───── REMOTE RAISE HAND ───── */
+  /* ───── remote raise hand ───── */
   useEffect(() => {
     const handleData = (payload, participant) => {
       try {
@@ -400,7 +408,7 @@ export default function ClassroomUI({
             </button>
           </div>
 
-          {/* SELF CAMERA PIP — shown whenever the main stage is occupied by
+          {/* Self camera pip — shown whenever the main stage is occupied by
               a screen share (existing gating, unchanged), now with a
               "Camera off" placeholder state instead of just disappearing
               when the local camera isn't publishing. */}

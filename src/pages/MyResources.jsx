@@ -4,7 +4,7 @@
 // to look after: study materials, assignments, quizzes and recordings, side by
 // side, filterable by type / class / batch / status / author.
 //
-// WHY THIS SCREEN EXISTS
+// Why this screen exists
 //   The four CONTENT and LIVE nav items each show one type. Answering "what
 //   have I got on Class 10 Physics?" meant opening four screens and holding
 //   the answer in your head, and "what have I made?" was not answerable at all

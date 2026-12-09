@@ -87,7 +87,7 @@ export default function TeacherPrivateSessionUI({
     };
   }, []);
 
-  /* ───── RE-RENDER ON TRACK CHANGES ───── */
+  /* ───── re-render on track changes ───── */
   useEffect(() => {
     if (!room) return;
     const events = [
@@ -133,7 +133,7 @@ export default function TeacherPrivateSessionUI({
     return () => room.off("dataReceived", handleData);
   }, [room]);
 
-  /* ───── SEND TO STUDENT ───── */
+  /* ───── send to student ───── */
   const sendToStudent = async (identity, msgObj) => {
     try {
       const encoder = new TextEncoder();
@@ -447,7 +447,7 @@ export default function TeacherPrivateSessionUI({
             </div>
           )}
 
-          {/* SESSION INFO PANEL */}
+          {/* Session info panel */}
           {activePanel === "info" && (
             <div className="side-panel">
               <div className="side-panel__header">

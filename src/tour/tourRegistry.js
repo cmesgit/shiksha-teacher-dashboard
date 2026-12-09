@@ -2,7 +2,7 @@
  * tourRegistry.js — teacher-app tour content (TOUR_SYSTEM_SPEC.md §3.2, §7.3).
  * Per-app, NOT synced by shared/sync.mjs (same reasoning as tokens.css).
  *
- * ⚠️ COPY IS A DRAFT. Every `title`/`body` string below is a placeholder the
+ * Note: Copy is a draft. Every `title`/`body` string below is a placeholder the
  * spec's own guidance (§13) explicitly asks the implementer NOT to finalize
  * unprompted — it fixes structure, not words. Needs product-owner sign-off
  * before shipping. Structure (steps, targets, gating) is the reviewed part.

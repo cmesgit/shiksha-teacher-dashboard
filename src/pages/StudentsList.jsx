@@ -5,7 +5,7 @@ import api from "../api/apiClient";
 import "../styles/students.css";
 import { LoadingState } from "../components/StateViews";
 
-// ONE ROW = ONE STUDENT, NOT ONE ACCOUNT. This app is multi-profile: a parent
+// ONE ROW = one student, not one account. This app is multi-profile: a parent
 // with three enrolled children is one login and three students, so several rows
 // can share the same `email`/`account_id`/`username`. `student.id` is the
 // learner-profile id (the student) — full_name is optional on a profile, so

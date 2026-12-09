@@ -393,7 +393,7 @@ function advertised(a = {}) {
 /* ── S3 · Profile checklist ──────────────────────────────────────────────
    The design asks for a "profile strength" PERCENTAGE. There is no such
    number, and inventing one would be the worst kind of fabrication on this
-   screen: a score is load-bearing — experts optimise against it — and any
+   screen: a score is essential — experts optimise against it — and any
    weighting I chose would be arbitrary. What makes a profile 73% rather than
    80%? Nothing. The backend's completeness() returns exactly what is true:
    a boolean and a list of missing field keys.

@@ -1,7 +1,7 @@
 /**
  * Minimal Player.js client for the Bunny Stream iframe.
  *
- * WHY THIS EXISTS
+ * Why this exists
  * Bunny's embedded player speaks the Player.js protocol
  * (https://bunny.net/docs/stream/playback-api). Every screen in this codebase
  * previously listened for a FLAT message instead:
