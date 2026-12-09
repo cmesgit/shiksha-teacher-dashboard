@@ -1,0 +1,128 @@
+/* RoomExit.css — the after-the-room screen and the host's Leave/End dialog.
+   Canonical in shared/, synced into the teacher and student apps; every
+   colour resolves through that app's src/shared/tokens.css (no literal hex,
+   per the workspace rule for these two apps). */
+
+.rx-screen {
+  min-height: 100vh;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--page-bg);
+  box-sizing: border-box;
+  font-family: var(--font-body);
+}
+
+.rx-card {
+  width: min(440px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  padding: 32px 28px 26px;
+  text-align: center;
+  box-shadow: var(--sh-modal);
+  box-sizing: border-box;
+}
+
+.rx-mark {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--action);
+  background: var(--info-soft);
+}
+.rx-mark--closed { color: var(--ink-muted); background: var(--surface-muted); font-size: 16px; }
+
+.rx-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.rx-room {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.rx-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  background: var(--surface-muted);
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+}
+
+.rx-body {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}
+
+.rx-actions,
+.rx-dialog-actions {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rx-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--r-md);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.rx-btn:disabled { opacity: 0.6; cursor: default; }
+.rx-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.rx-btn--primary { background: var(--action); color: var(--on-accent); }
+.rx-btn--primary:not(:disabled):hover { background: var(--action-hover); }
+.rx-btn--danger { background: var(--surface); color: var(--danger); border-color: var(--danger-border); }
+.rx-btn--danger:not(:disabled):hover { background: var(--danger-soft); }
+.rx-btn--ghost { background: transparent; color: var(--ink-2); border-color: var(--border-strong); }
+.rx-btn--ghost:not(:disabled):hover { background: var(--surface-hover); }
+
+.rx-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10040;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+.rx-dialog {
+  width: min(420px, 100%);
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  padding: 24px 22px 20px;
+  box-shadow: var(--sh-modal);
+  box-sizing: border-box;
+  font-family: var(--font-body);
+}
+.rx-dialog-title { margin: 0; font-family: var(--font-display); font-size: 19px; color: var(--ink); }
+.rx-dialog-body { margin: 10px 0 0; font-size: 14px; line-height: 1.55; color: var(--ink-muted); }
+.rx-dialog-error {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  color: var(--danger);
+  background: var(--danger-soft);
+}

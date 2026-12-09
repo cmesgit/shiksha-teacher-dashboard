@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react";
+import { DisconnectReason } from "livekit-client";
+import { RoomExitScreen, LeaveRoomDialog } from "../components/live/RoomExit";
 import MobileAudioGate from "../components/live/MobileAudioGate";
 import ReconnectingBanner from "../components/live/ReconnectingBanner";
 import MediaDeviceNotice from "../components/live/MediaDeviceNotice";
@@ -58,8 +60,25 @@ export default function GroupSessionLive() {
   // "idle" (not gated) | "pending" (knocking) | "denied" | "paywall"
   const [gateStatus, setGateStatus] = useState("idle");
   const [denyMessage, setDenyMessage] = useState("");
+  // Bumped by "Rejoin" to run the join again from scratch.
+  const [joinNonce, setJoinNonce] = useState(0);
+  // Why we're out of the room: null (in it, or joining) | "left" | "dropped"
+  // | "elsewhere" | "ended" | "host_ended" | "removed". See RoomExit.jsx.
+  // Every exit used to navigate("/group-sessions") with no word about why
+  // and no way back in — a misclick on Leave cost you the class.
+  const [exit, setExit] = useState(null);
+  // The ref is the source of truth: LiveKit's onDisconnected fires AFTER our
+  // own Leave/End decided why, and must not overwrite that reason.
+  const exitRef = useRef(null);
+  // Host has asked to end: ignore the disconnect the room close causes.
+  const endingRef = useRef(false);
+  // Host's Leave / End dialog: null | "leave" | "end".
+  const [leaveDialog, setLeaveDialog] = useState(null);
+  const [endBusy, setEndBusy] = useState(false);
+  const [endError, setEndError] = useState("");
 
   const { user } = useAuth();
+  const roomId = resolvedId || id;
 
   const isHost = !!(
     user?.id &&
@@ -67,18 +86,58 @@ export default function GroupSessionLive() {
     String(user.id) === String(sessionDetail.hostId)
   );
 
-  const handleEndSession = async () => {
-    const ok = window.confirm(
-      "End this session for everyone? Participants will be disconnected immediately."
-    );
-    if (!ok) return;
+  const leaveTo = useCallback((kind) => {
+    if (!exitRef.current) exitRef.current = kind;
+    setLeaveDialog(null);
+    setExit(exitRef.current);
+  }, []);
 
+  // Every way LiveKit can drop us lands here. Transient blips never do —
+  // LiveKitRoom reconnects those itself under <ReconnectingBanner>; this
+  // runs once it has given up, or the server closed or kicked us.
+  const handleDisconnected = useCallback((reason) => {
+    if (endingRef.current) return;
+    switch (reason) {
+      case DisconnectReason.ROOM_DELETED: return leaveTo("ended");
+      case DisconnectReason.PARTICIPANT_REMOVED: return leaveTo("removed");
+      case DisconnectReason.DUPLICATE_IDENTITY: return leaveTo("elsewhere");
+      case DisconnectReason.CLIENT_INITIATED: return leaveTo("left");
+      default: return leaveTo("dropped");
+    }
+  }, [leaveTo]);
+
+  // The server's own "session_ended" frame on the chat socket. It may arrive
+  // after LiveKit's ROOM_DELETED; if it says the host did it, say so.
+  const handleRoomEnded = useCallback((reason) => {
+    if (endingRef.current) return;
+    if (exitRef.current === "ended" || exitRef.current === "host_ended") exitRef.current = null;
+    leaveTo(reason === "host_ended" ? "host_ended" : "ended");
+  }, [leaveTo]);
+
+  const rejoin = useCallback(() => {
+    exitRef.current = null;
+    setExit(null);
+    setLivekitData(null);
+    setError(null);
+    setGateStatus("idle");
+    setLoading(true);
+    setJoinNonce((n) => n + 1);
+  }, []);
+
+  // End for everyone (host). The old version navigated away even when the
+  // call failed, telling the host the class was over while it carried on.
+  const confirmEnd = async () => {
+    setEndBusy(true);
+    setEndError("");
+    endingRef.current = true;
     try {
-      await groupSessionService.endSession(resolvedId || id);
-    } catch (e) {
-      console.error("endSession failed", e);
-    } finally {
+      await groupSessionService.endSession(roomId);
+      exitRef.current = "host_ended";
       navigate("/group-sessions");
+    } catch (e) {
+      endingRef.current = false;
+      setEndError(extractApiError(e, "Couldn't end the session. Check your connection and try again."));
+      setEndBusy(false);
     }
   };
 
@@ -143,7 +202,7 @@ export default function GroupSessionLive() {
 
     load();
     return () => { cancelled = true; };
-  }, [resolvedId]);
+  }, [resolvedId, joinNonce]);
 
   // While knocking: poll every 2s for the host's decision. Admit/deny is a
   // one-time, low-frequency event, so a short poll is simpler and lower-risk
@@ -228,6 +287,32 @@ export default function GroupSessionLive() {
       setGateStatus("paywall");
     }
   }, [remainingMs, livekitData]);
+
+  // Closing or reloading the tab mid-class asks first — the cheapest guard
+  // against the most common accidental leave.
+  const inRoom = !!livekitData && !exit && gateStatus !== "paywall";
+  useEffect(() => {
+    if (!inRoom) return undefined;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [inRoom]);
+
+  if (exit) {
+    return (
+      <RoomExitScreen
+        kind={exit}
+        sessionId={roomId}
+        title={sessionDetail?.topic || sessionDetail?.subjectName || ""}
+        code={sessionDetail?.shortCode || ""}
+        onRejoin={rejoin}
+        onBack={() => navigate("/group-sessions")}
+      />
+    );
+  }
 
   if (loading) {
     return (
@@ -359,7 +444,7 @@ export default function GroupSessionLive() {
         // prompt for participants who never speak.
         audio={isHost}
         style={liveKitWrap}
-        onDisconnected={() => navigate("/group-sessions")}
+        onDisconnected={handleDisconnected}
         onError={(err) => {
           // A denied/missing mic is not a lost session: keep the room, tell the person.
           if (isMediaDeviceError(err)) { setMediaNotice(mediaDeviceNotice(err)); return; }
@@ -395,12 +480,24 @@ export default function GroupSessionLive() {
           groupSessionRemainingMs={remainingMs}
           isHost={isHost}
           liveLimits={livekitData.limits}
-          onLeave={() => navigate("/group-sessions")}
-          onEndSession={isHost ? handleEndSession : null}
+          onLeave={() => leaveTo("left")}
+          onLeaveRequest={isHost ? () => { setEndError(""); setLeaveDialog("leave"); } : null}
+          onEndSession={isHost ? () => { setEndError(""); setLeaveDialog("end"); } : null}
+          onRoomEnded={handleRoomEnded}
         />
         <RoomAudioRenderer />
         <MobileAudioGate />
       </LiveKitRoom>
+      {leaveDialog && (
+        <LeaveRoomDialog
+          mode={leaveDialog}
+          busy={endBusy}
+          error={endError}
+          onLeave={() => leaveTo("left")}
+          onEnd={confirmEnd}
+          onCancel={() => setLeaveDialog(null)}
+        />
+      )}
     </div>
   );
 }
