@@ -2,25 +2,25 @@
  * ─────────────────────────────────────────────────────────────────────────
  * Getting a companion paired, launched and bound to a display.
  *
- * 🔴 **Device state comes from the server, never from the browser guessing.**
+ * Note: **Device state comes from the server, never from the browser guessing.**
  * frontend-ux: "status from server, no speculative localhost detection." A
  * probe of localhost to see whether the app is running would be a scanning
  * behaviour that security software flags, and it would lie confidently when
  * the app is up but not signed in.
  *
- * 🔴 **The browser cannot finish pairing.** `confirm` only records that the
+ * Note: **The browser cannot finish pairing.** `confirm` only records that the
  * right person typed the right code; `finalize` is device-only and demands a
  * physical confirmation on the machine. api-contracts.md: "no browser
  * finalize". So this dialog always ends by sending the user to their own
  * computer, and never says "Connected" on its own authority.
  *
- * 🔴 **Pairing confirmation names the ACCOUNT.** frontend-ux says so
+ * Note: **Pairing confirmation names the ACCOUNT.** frontend-ux says so
  * explicitly: "Pairing confirmation names the account, not merely 'Device
  * connected'." Someone who pairs a companion to the wrong account has handed
  * their desktop to the wrong identity, and "Device connected" would not tell
  * them.
  *
- * 🔴 **Nothing here starts capture.** Binding a device only creates the
+ * Note: **Nothing here starts capture.** Binding a device only creates the
  * host binding in `awaiting_local_share`. The display is chosen natively, on
  * the host's own machine. "No browser API can cause unattended capture."
  */

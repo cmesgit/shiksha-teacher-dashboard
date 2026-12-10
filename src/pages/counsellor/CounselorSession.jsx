@@ -19,11 +19,24 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import CounselorMessages from "./CounselorMessages";
+import CounselorReschedule from "./CounselorReschedule";
 import {
   addNote, cancelAppointment, completeAppointment, getNotes, getReport,
   getStudentFile, saveReport, setMeetingLink,
 } from "../../api/counselorService";
 import "../../styles/counsellor.css";
+
+// The v3 career-profile answers (who, level, where, what help). Labels match
+// counseling.models.CounselingIntake's choices; anything unknown is shown as
+// stored rather than hidden.
+const AUDIENCE = { self: "The student themself", child: "A parent, for their child",
+  sibling: "A sibling", other: "Someone else" };
+const LEVEL = { "6-8": "Class 6–8", "9-10": "Class 9–10", "11-12": "Class 11–12",
+  diploma: "Diploma", ug: "Undergraduate", graduate: "Graduate", working: "Working professional" };
+const humanKey = (k) => String(k).replace(/[_-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+const humanVal = (v) => (Array.isArray(v) ? v.join(", ")
+  : v && typeof v === "object" ? Object.entries(v).map(([k, x]) => `${humanKey(k)}: ${humanVal(x)}`).join("; ")
+  : v === true ? "Yes" : v === false ? "No" : String(v ?? ""));
 
 const fmtWhen = (iso) =>
   new Date(iso).toLocaleString("en-IN", {
@@ -42,6 +55,7 @@ export default function CounselorSession() {
   const [msg, setMsg] = useState(null);       // {ok|error, text}
   const [busy, setBusy] = useState("");
   const [dlg, setDlg] = useState(null);
+  const [moving, setMoving] = useState(false);
 
   const load = () => {
     getStudentFile(id).then((d) => {
@@ -158,7 +172,14 @@ export default function CounselorSession() {
         {/* ── LEFT: student file ── */}
         <div>
           <div className="co-card" style={{ marginBottom: 14 }}>
-            <h3 className="co-sec-title">Student file</h3>
+            <div className="co-file-head">
+              <h3 className="co-sec-title" style={{ margin: 0 }}>Student file</h3>
+              {file.learner?.id && (
+                <Link className="co-link" to={`/teacher/counsellor/students/${file.learner.id}`}>
+                  All sessions & notes with {file.learner.display_name} ›
+                </Link>
+              )}
+            </div>
             <div className="co-kv">
               {file.learner?.current_class && (<><b>Class</b><span>{file.learner.current_class}</span></>)}
               {file.learner?.stream && (<><b>Stream</b><span>{file.learner.stream}</span></>)}
@@ -177,9 +198,13 @@ export default function CounselorSession() {
               <p className="co-sub">The student hasn't completed the career profile yet.</p>
             ) : (
               <>
+                {intake.audience && <div className="co-answer"><b>Filled in by</b><p>{AUDIENCE[intake.audience] || intake.audience}</p></div>}
+                {intake.effective_level && <div className="co-answer"><b>Level</b><p>{LEVEL[intake.effective_level] || intake.effective_level}</p></div>}
+                {intake.location_preference?.length > 0 && <div className="co-answer"><b>Wants to study in</b><p>{humanVal(intake.location_preference)}</p></div>}
+                {intake.help_needed?.length > 0 && <div className="co-answer"><b>Wants help with</b><p>{humanVal(intake.help_needed)}</p></div>}
                 {intake.career_interests?.length > 0 && (
                   <div className="co-answer">
-                    <b>Interests</b>
+                    <b>Interests (Spark Finder)</b>
                     <div>{intake.career_interests.map((s) => (
                       <span key={s.id} className="co-chip co-chip--slate">{s.name}</span>
                     ))}</div>
@@ -192,6 +217,11 @@ export default function CounselorSession() {
                 {intake.preferred_industry && <div className="co-answer"><b>Preferred industry</b><p>{intake.preferred_industry}</p></div>}
                 {intake.work_environment && <div className="co-answer"><b>Work environment</b><p>{intake.work_environment}</p></div>}
                 {intake.languages && <div className="co-answer"><b>Languages</b><p>{intake.languages}</p></div>}
+                {Object.entries(intake.level_answers || {})
+                  .filter(([, v]) => humanVal(v).trim())
+                  .map(([k, v]) => (
+                    <div key={k} className="co-answer"><b>{humanKey(k)}</b><p>{humanVal(v)}</p></div>
+                  ))}
               </>
             )}
 
@@ -291,10 +321,21 @@ export default function CounselorSession() {
                       <button className="co-btn co-btn--outline co-btn--sm" onClick={() => doComplete(true)}>No-show</button>
                     </>
                   )}
+                  {new Date(appt.scheduled_at) > new Date() && !moving && (
+                    <button className="co-btn co-btn--outline co-btn--sm" onClick={() => setMoving(true)}>Reschedule</button>
+                  )}
                   <button className="co-btn co-btn--danger co-btn--sm" onClick={doCancel}>Cancel session</button>
                 </>
               )}
             </div>
+            {moving && appt.status === "confirmed" && (
+              <CounselorReschedule
+                appointmentId={id}
+                studentName={file.learner?.display_name}
+                onCancel={() => setMoving(false)}
+                onDone={() => { setMoving(false); flash(true, "Session moved — the student was notified by bell and email."); load(); }}
+              />
+            )}
           </div>
 
           {appt.messaging_enabled && ["pending", "confirmed", "completed"].includes(appt.status) && (

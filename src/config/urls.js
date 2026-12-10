@@ -1,5 +1,5 @@
 /**
- * src/config/urls.js  ·  SINGLE SOURCE OF TRUTH
+ * src/config/urls.js  ·  single source of truth
  * ─────────────────────────────────────────────────
  * Copy this file into all three apps:
  *   landing_page/src/config/urls.js       ← replaces existing
@@ -11,7 +11,7 @@
  * with:
  *   import { HOME_URL } from "../config/urls"   (adjust path depth)
  *
- * HOW IT WORKS
+ * How it works
  * ────────────
  * Priority 1: explicit VITE_* env var (set in .env on each droplet — always wins)
  * Priority 2: runtime hostname detection — no env var needed on dev server

@@ -175,3 +175,21 @@
 .co-msgs-compose { display: flex; gap: 8px; align-items: flex-end }
 .co-msgs-compose .co-textarea { min-height: 44px }
 .co-presence { font-size: var(--fs-small); color: var(--ink-muted); margin: 0 0 10px }
+
+/* Time off (2026-12-10) — tokens only. */
+.co-avail-row--off { align-items: flex-start }
+.co-avail-row--off span { display: flex; flex-direction: column; gap: 4px }
+.co-off-clashes { font-size: var(--fs-small, 12px); color: var(--warning-ink); background: var(--warning-soft); border-radius: 8px; padding: 5px 8px }
+.co-off-clashes a { color: inherit; font-weight: 600 }
+
+/* Student file + counsellor reschedule (2026-12-10) — tokens only. */
+.co-back { display: inline-block; margin-bottom: 10px; font: 600 var(--fs-meta) var(--font-body); color: var(--ink-muted); text-decoration: none }
+.co-back:hover { color: var(--action) }
+.co-link { font: 600 var(--fs-small) var(--font-body); color: var(--action); text-decoration: none }
+.co-link:hover { text-decoration: underline }
+.co-file-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 10px }
+.co-file-row .co-file-head { justify-content: flex-start; margin-bottom: 4px }
+.co-file-row .co-card-title { text-decoration: none }
+.co-file-notes { margin-top: 10px }
+.co-resched { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border) }
+.co-resched-days, .co-resched-times { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px }

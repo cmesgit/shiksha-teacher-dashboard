@@ -72,7 +72,7 @@ export default function StudyMaterialView() {
 
           <div className="smv-meta-card">
 
-            {/* ✅ NEW: CHAPTER */}
+            {/* NEW: CHAPTER */}
             <p className="smv-detail-line">
               <span className="smv-label">Chapter: </span>
               <span className="smv-value-bold">
@@ -80,7 +80,7 @@ export default function StudyMaterialView() {
               </span>
             </p>
 
-            {/* ✅ CHANGED: TITLE → TOPIC */}
+            {/* Changed: title → topic */}
             <p className="smv-detail-line">
               <span className="smv-label">Topic: </span>
               <span className="smv-value-bold">{material.title}</span>

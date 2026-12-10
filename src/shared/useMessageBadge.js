@@ -5,7 +5,7 @@
 //   shiksha-student-dashboard/src/shared/useMessageBadge.js
 // ============================================================
 //
-// WHY THIS EXISTS
+// Why this exists
 // ───────────────
 // Chat used to be reachable only as a sidebar item, with no global
 // unread indicator — a user on another page never knew a message had

@@ -8,7 +8,7 @@
  * shiksha-teacher-dashboard each have their own `GroupSessionClassroomUI.jsx`,
  * and they are NOT synced) do not each re-derive these two conditions.
  *
- * 🔴 Both conditions are load-bearing, and both fail silently if dropped:
+ * Note: Both conditions are essential, and both fail silently if dropped:
  *
  * 1. **The track must be the companion's.** The classroom picks the spotlight
  *    with `trackRefs.find(t => t.source === ScreenShare)` — the first

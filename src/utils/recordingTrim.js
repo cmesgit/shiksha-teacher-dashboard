@@ -6,7 +6,7 @@
  * part that can be wrong silently, and it has no business needing a DOM to be
  * checked.
  *
- * WHY THE PANEL NEEDS THESE AT ALL
+ * Why the panel needs these at all
  * The Bunny player is a cross-origin iframe. We cannot scrub it, and we cannot
  * read its clock synchronously — so the trim UI cannot be "drag the scrubber
  * and read the position back". It is built instead from `duration_seconds`,

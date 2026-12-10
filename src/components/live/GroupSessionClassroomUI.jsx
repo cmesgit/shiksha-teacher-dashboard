@@ -776,7 +776,7 @@ export default function GroupSessionClassroomUI({
 
               {peopleTab === "requests" && (
                 <div className="tgs-ppl-list">
-                  {/* 🔴 OD-01. Before the host admits anyone, not after: this
+                  {/* Note: OD-01. Before the host admits anyone, not after: this
                       app hosts instant sessions, and in one of those admitting
                       someone grants them standing to ask for the host's
                       desktop. Renders null in a scheduled classroom (where

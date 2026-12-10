@@ -6,7 +6,7 @@
  * the same size or aspect ratio as that desktop, so every pointer event has to
  * be inverted through the letterbox transform before it means anything.
  *
- * 🔴 Getting this wrong is silent. A wrong scale still produces a plausible
+ * Note: Getting this wrong is silent. A wrong scale still produces a plausible
  * number in [0,1], the packet is accepted, and the remote cursor simply lands
  * somewhere else — there is no error anywhere in the system. That is why the
  * transform is isolated here with its own tests rather than inlined at the

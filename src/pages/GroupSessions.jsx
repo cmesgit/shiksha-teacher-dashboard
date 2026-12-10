@@ -317,7 +317,7 @@ function GroupSessionCard({ group, onOpen }) {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   PAST SESSION ROW (Past tab)
+   Past session row (Past tab)
    Same row as GroupSessionCard, but the action is "Notes" rather than
    opening the live/scheduled details dialog — matching the student app's
    already-approved pattern for this screen's Past tab.
@@ -498,7 +498,7 @@ function ParticipantsStep({ subjectId, participants, setParticipants, disabled, 
 }
 
 /* ═══════════════════════════════════════════════════════════
-   SCHEDULE / EDIT MODAL
+   Schedule / edit modal
 ═══════════════════════════════════════════════════════════ */
 function ScheduleSessionModal({
   mode = "create",
@@ -1101,7 +1101,7 @@ function NotesDialog({ session, open, onClose }) {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   JOIN / HOST DIALOGS
+   Join / host dialogs
 ═══════════════════════════════════════════════════════════ */
 function JoinSessionDialog({ open, busy, error, onClose, onEnter }) {
   const [code, setCode] = useState("");

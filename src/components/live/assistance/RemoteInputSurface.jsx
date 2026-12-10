@@ -6,7 +6,7 @@
  * and `collaboration/coordinates.js`; this file is only the browser half:
  * which events to listen to, when capture is allowed, and when to let go.
  *
- * 🔴 Capture is FOCUS-ONLY and opt-in. The surface is a button-like element
+ * Note: Capture is FOCUS-ONLY and opt-in. The surface is a button-like element
  * the controller must click to engage, and any of blur, tab-hidden or
  * pointercancel disengages it and releases everything held. The alternative —
  * a window-level listener while a grant is active — would mean the controller
@@ -83,7 +83,7 @@ export default function RemoteInputSurface({
     };
     room.on("dataReceived", onData);
 
-    /* 🔴 Heartbeats run from the moment the grant is live, not from first
+    /* Note: Heartbeats run from the moment the grant is live, not from first
      * input. The companion's gate closes if it stops hearing from us, so a
      * controller who sits still would otherwise lose control for being
      * careful. */
@@ -120,7 +120,7 @@ export default function RemoteInputSurface({
   }, [engaged, disengage]);
 
   /* ── Pointer ────────────────────────────────────────────────────────── */
-  /* 🔴 Find the <video> ourselves rather than demanding a ref.
+  /* Note: Find the <video> ourselves rather than demanding a ref.
      The tile renders LiveKit's <VideoTrack>, a component — not an element —
      so a caller has no clean ref to hand us, and a caller who guesses wrong
      gets a wrong contentBox and a cursor that lands in the wrong place, with
@@ -172,7 +172,7 @@ export default function RemoteInputSurface({
     if (e.key === "Escape") { e.preventDefault(); disengage(); return; }
     if (!capabilities.has("keyboard.physical")) return;
     if (NEVER_SEND.has(e.code)) return;
-    e.preventDefault();          // 🔴 or the key also acts on THIS page
+    e.preventDefault();          // Note: or the key also acts on THIS page
     transportRef.current?.key(e.code, true);
   }, [engaged, capabilities, disengage]);
 

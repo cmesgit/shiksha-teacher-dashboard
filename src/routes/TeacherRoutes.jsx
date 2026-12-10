@@ -90,6 +90,7 @@ import CounselorAvailability from "../pages/counsellor/CounselorAvailability";
 import CounselorProfile from "../pages/counsellor/CounselorProfile";
 import CounselorRequests from "../pages/counsellor/CounselorRequests";
 import CounselorStudents from "../pages/counsellor/CounselorStudents";
+import CounselorStudentFile from "../pages/counsellor/CounselorStudentFile";
 import CounselorReviews from "../pages/counsellor/CounselorReviews";
 import CounselorToday from "../pages/counsellor/CounselorToday";
 import CounselorHistory from "../pages/counsellor/CounselorHistory";
@@ -201,6 +202,7 @@ export default function TeacherRoutes() {
         <Route path="requests" element={<CounselorRequests />} />
         <Route path="history" element={<CounselorHistory />} />
         <Route path="students" element={<CounselorStudents />} />
+        <Route path="students/:learnerId" element={<CounselorStudentFile />} />
         <Route path="notes" element={<CounselorNotes />} />
         <Route path="reviews" element={<CounselorReviews />} />
         <Route path="availability" element={<CounselorAvailability />} />

@@ -12,7 +12,7 @@
  *     - messageSend: subtle whoosh when sending a chat message
  *     - messageReceive: gentle ping when receiving a chat message
  *
- *   AUDIBLE TO ALL (event-based, each user's client plays them independently):
+ *   Audible to all (event-based, each user's client plays them independently):
  *     - participantJoin: chime when someone joins the room
  *     - participantLeave: lower tone when someone leaves
  *     - screenShareStart: notification sound when screen share begins
@@ -145,12 +145,12 @@ class SoundManager {
     this._playChord([880, 1100], 0.15, "sine");
   }
 
-  /** Rising chime when someone joins (PLAYS FOR ALL) */
+  /** Rising chime when someone joins (plays for all) */
   participantJoin() {
     this._playChord([523, 659, 784], 0.25, "sine");
   }
 
-  /** Falling tone when someone leaves (PLAYS FOR ALL) */
+  /** Falling tone when someone leaves (plays for all) */
   participantLeave() {
     if (this.muted) return;
     try {
@@ -173,12 +173,12 @@ class SoundManager {
     } catch {}
   }
 
-  /** Screen share started notification (PLAYS FOR ALL) */
+  /** Screen share started notification (plays for all) */
   screenShareStart() {
     this._playChord([440, 554, 659, 880], 0.2, "triangle");
   }
 
-  /** Screen share stopped notification (PLAYS FOR ALL) */
+  /** Screen share stopped notification (plays for all) */
   screenShareStop() {
     if (this.muted) return;
     try {

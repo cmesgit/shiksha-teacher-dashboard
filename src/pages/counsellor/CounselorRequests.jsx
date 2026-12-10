@@ -89,7 +89,7 @@ export default function CounselorRequests() {
 
   const load = () => {
     getAppointments({ status: "pending" })
-      // ⚠ The heading promises "oldest first" and the API returns this queue
+      // Note: The heading promises "oldest first" and the API returns this queue
       // unordered, so the screen was contradicting itself — newest requests
       // were appearing above ones that had been waiting longer. "Oldest" is
       // how long the STUDENT has been waiting (created_at), not when the

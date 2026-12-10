@@ -1,3 +1,11 @@
+/*
+ * Teacher's Live classes page: upcoming, live and past classes for every
+ * subject the teacher teaches, plus recent recordings.
+ *
+ * Data: /courses/teacher/my-classes/ for the subjects and
+ * /courses/teacher/recordings/all/ for recordings. Row actions call the
+ * livestream API (cancel, end) or open the classroom at /teacher/live/:id.
+ */
 import { useNavigate, useParams } from "react-router-dom";
 import { Fragment, useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { IoChevronBack } from "react-icons/io5";
@@ -499,7 +507,7 @@ export default function LiveSessions() {
   // screen already has; none needed a new endpoint.
   //
   // The design's third "This week" stat is "Average attendance 93%".
-  // ATTENDANCE DOES NOT EXIST in this backend — no model, field, endpoint or
+  // Attendance does not exist in this backend — no model, field, endpoint or
   // aggregate — so it renders as an explicit unknown instead of a number.
   // LiveSessionAttendance is LiveKit room-presence telemetry for one call,
   // not a roll-call, and has no denominator or "attended" threshold.

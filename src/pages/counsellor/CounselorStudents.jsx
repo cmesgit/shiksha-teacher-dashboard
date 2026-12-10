@@ -3,7 +3,7 @@
 // Workflow §11 "Students" — only students who have actually booked with
 // this counsellor, never the whole platform roster.
 //
-// NO NEW ENDPOINT. GET /counselor/appointments/ already returns every
+// No new endpoint. GET /counselor/appointments/ already returns every
 // appointment scoped to the acting counsellor, and a student IS their set of
 // appointments here — so the roster is folded out of that one response.
 // Adding a /counselor/students/ endpoint would be a second way to ask the
@@ -111,7 +111,8 @@ export default function CounselorStudents() {
             <button
               key={s.id}
               className="co-card co-card--row"
-              onClick={() => s.lastId && navigate(`/teacher/counsellor/appointments/${s.lastId}`)}
+              // The whole file (every session + notes), not just the last one.
+              onClick={() => navigate(`/teacher/counsellor/students/${s.id}`)}
             >
               <div className="co-avatar">{s.name.slice(0, 1)}</div>
               <div className="co-card-main">

@@ -12,7 +12,7 @@ export default function useLiveSessionChat(sessionId) {
   const reconnectTimer = useRef(null);
   const { user } = useAuth();
 
-  // 🔥 Recalculate isMe when user loads
+  // Recalculate isMe when user loads
   useEffect(() => {
     if (user?.id && rawHistory.length > 0) {
       setMessages(rawHistory.map((msg, i) => ({

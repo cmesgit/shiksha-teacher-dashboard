@@ -271,7 +271,7 @@ export default function ControlBar({
           conference-shell layout; Private Sessions still show it here) */}
       {!hideTimer && <div className="cb-timer">{formatTime(elapsed)}</div>}
 
-      {/* CENTER — MAIN ACTIONS */}
+      {/* Center — main actions */}
       <div className="cb-center">
 
         {/* Mute */}

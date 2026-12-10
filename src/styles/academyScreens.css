@@ -46,7 +46,7 @@
   margin-bottom: 16px;
 }
 .ac-head__title {
-  /* line-height and margin-bottom are both load-bearing. Montserrat's
+  /* line-height and margin-bottom are both essential. Montserrat's
      `normal` line-height equals ascent+descent exactly (27px box for a 22px
      font), i.e. ZERO leading — so the descender of the "g" in "Assignments"
      bottomed out flush against the h1's box edge, and with only the

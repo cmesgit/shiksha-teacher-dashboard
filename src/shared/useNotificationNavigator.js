@@ -58,7 +58,7 @@ function toAppPath(path) {
     .replace(/^\/counselor(?=$|[/?])/, "/teacher/counsellor")
     // The counselling app also emits /counseling/... (gerund) for its own
     // list screens — /counseling/appointments, /counseling/reports. Neither
-    // has a teacher route, so the TAIL IS DISCARDED and the whole path
+    // has a teacher route, so the tail is discarded and the whole path
     // collapses to the counsellor index. Preserving it (the obvious
     // `/^\/counseling/` prefix swap) produces /teacher/counsellor/reports,
     // which matches no child route and renders a blank panel.

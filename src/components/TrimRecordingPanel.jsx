@@ -5,7 +5,7 @@
  * owns `value` ({start, end}) and submits it with the rest of the edit, so a
  * trim is one PATCH alongside the title change rather than its own round trip.
  *
- * THE CONSTRAINT THAT SHAPES THIS WHOLE COMPONENT
+ * The constraint that shapes this whole component
  * The player is a cross-origin Bunny iframe. There is no seeking it
  * programmatically and no reading its clock synchronously — `contentWindow`
  * is opaque, and the Player.js channel is one-way-async at best. So the
