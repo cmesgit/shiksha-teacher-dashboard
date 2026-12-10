@@ -37,7 +37,7 @@
  * app links), so this component doesn't hardcode any of them. Omit the prop
  * (or pass []) to hide the Quick actions section entirely.
  */
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import {
   RiGroupLine, RiLogoutBoxRLine, RiCheckLine, RiLockLine, RiSettings3Line,
@@ -47,7 +47,15 @@ import { FiBookOpen, FiEye, FiEyeOff, FiZap } from "react-icons/fi";
 import { PiGraduationCap } from "react-icons/pi";
 import { useAuth } from "../contexts/AuthContext";
 import "./ProfileSwitcher.css";
-import SettingsModal, { settingsSectionFromUrl } from "./SettingsModal";
+import { settingsSectionFromUrl, clearStaleSettingsParam } from "./settingsUrl";
+
+/* Settings is loaded on demand: it is ~80 KB unminified and this header is on
+   every page, so importing it statically put it in each app's first download.
+   It is fetched when the account menu opens (so a click on a Settings item is
+   normally instant) or when a ?settings= deep link opens it, and once loaded
+   it stays mounted — the same lifetime it had as a static import. */
+const loadSettingsModal = () => import("./SettingsModal");
+const SettingsModal = lazy(loadSettingsModal);
 import { useTour } from "../tour/useTour";
 
 /* Fallback glyph when a profile has neither an avatar nor a usable name.
@@ -267,9 +275,18 @@ export default function ProfileSwitcher({ teacherSignupUrl, learnUrl, teachUrl, 
   const [settingsSection, setSettingsSection] = useState(
     () => settingsSectionFromUrl() || "profiles",
   );
+  // Mounted from the first open onwards, never unmounted (see loadSettingsModal).
+  const [settingsMounted, setSettingsMounted] = useState(settingsOpen);
   const openSettings = (sectionKey = "profiles") => {
     setOpen(false); setSettingsSection(sectionKey); setSettingsOpen(true);
+    setSettingsMounted(true);
   };
+  // Until the modal is mounted its own "drop ?settings while closed" effect
+  // cannot run; do the same here so an unknown ?settings=… does not linger.
+  useEffect(() => {
+    if (!settingsMounted) clearStaleSettingsParam();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [modalError, setModalError] = useState("");
   const [modalLoading, setModalLoading] = useState(false);
   // A failed PIN-free select (e.g. the profile was deleted server-side) used
@@ -468,7 +485,7 @@ export default function ProfileSwitcher({ teacherSignupUrl, learnUrl, teachUrl, 
         <button
           ref={triggerRef}
           className={`ps-trigger ${open ? "ps-trigger--open" : ""}`}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => { if (!open) loadSettingsModal(); setOpen((v) => !v); }}
           aria-haspopup="menu" aria-expanded={open} title="Account & profiles"
           data-tour="header.profile-switcher"
         >
@@ -646,10 +663,14 @@ export default function ProfileSwitcher({ teacherSignupUrl, learnUrl, teachUrl, 
           loading={modalLoading} error={modalError} />
       )}
 
-      <SettingsModal open={settingsOpen} section={settingsSection}
-        onClose={() => setSettingsOpen(false)}
-        teacherSignupUrl={teacherSignupUrl} teachUrl={teachUrl}
-        onManageTrack={(track, dest) => { setSettingsOpen(false); goToTrack(track, dest); }} />
+      {settingsMounted && (
+        <Suspense fallback={null}>
+          <SettingsModal open={settingsOpen} section={settingsSection}
+            onClose={() => setSettingsOpen(false)}
+            teacherSignupUrl={teacherSignupUrl} teachUrl={teachUrl}
+            onManageTrack={(track, dest) => { setSettingsOpen(false); goToTrack(track, dest); }} />
+        </Suspense>
+      )}
     </>
   );
 }

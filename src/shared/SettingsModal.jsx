@@ -71,6 +71,7 @@ import {
 } from "./settings/AccountSections";
 import { Notice, errText, initials } from "./settings/primitives";
 import "./SettingsModal.css";
+import { SETTINGS_SECTION_KEYS } from "./settingsUrl";
 
 /* ── Section registry ───────────────────────────────────────────────────────
  * Single source of truth for the sidebar, the search index and the save strip.
@@ -119,13 +120,12 @@ const SUGGESTIONS = [
   { label: "Sign-in devices", key: "sessions" },
 ];
 
-/** The section named by `?settings=<key>`, or null. Exported so the host header
- *  (ProfileSwitcher) can open Settings on the right section for a pasted deep
- *  link — the modal can't do it alone, since it isn't mounted-open on load. */
-export function settingsSectionFromUrl() {
-  if (typeof window === "undefined") return null;
-  const key = new URLSearchParams(window.location.search).get("settings");
-  return key && SECTION_KEYS.includes(key) ? key : null;
+/* The `?settings=<key>` reader lives in settingsUrl.js so the header can use it
+ * without loading this modal; re-exported here for existing importers. */
+export { settingsSectionFromUrl } from "./settingsUrl";
+if (import.meta.env?.DEV
+    && SECTION_KEYS.join() !== SETTINGS_SECTION_KEYS.join()) {
+  console.error("settingsUrl.js SETTINGS_SECTION_KEYS is out of step with SettingsModal SECTIONS");
 }
 
 /* Every field the editing sections own, in the shape the profile PATCH takes.
