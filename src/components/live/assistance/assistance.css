@@ -334,6 +334,14 @@
 .sa-input-surface {
   position: relative;
   display: block;
+  /* 🔴 Fill the pane. The classroom sizes the shared screen with `width/height: 100%` and
+   * `object-fit: contain` inside an `overflow: hidden` pane. Wrapped in a block with no
+   * height, the video fell back to its natural 16:9 height and the pane clipped it: in a
+   * short window the controller saw, and could point at, a 30 px strip of the screen
+   * (real-browser run, 2026-12-09). Filled, the picture is letterboxed whole again, and
+   * `contentBox` already maps through the bars. */
+  width: 100%;
+  height: 100%;
   outline: 2px solid transparent;
   outline-offset: 2px;
   cursor: pointer;
