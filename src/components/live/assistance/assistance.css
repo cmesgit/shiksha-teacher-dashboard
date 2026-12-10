@@ -120,6 +120,18 @@
 
 .sa-btn:hover:not(:disabled) { background: #e8ecf2; }
 
+/* The companion download is a link styled as the dialog's one clear next step. */
+.sa-download {
+  display: inline-flex;
+  align-items: center;
+  margin: 4px 0 8px;
+  text-decoration: none;
+  background: #1f6feb;
+  border-color: #1f6feb;
+  color: #ffffff;
+}
+.sa-download:hover { background: #1a5fd0 !important; }
+
 /* Never remove this. Keyboard users need it and the spec requires it. */
 .sa-btn:focus-visible,
 .sa-input:focus-visible,
