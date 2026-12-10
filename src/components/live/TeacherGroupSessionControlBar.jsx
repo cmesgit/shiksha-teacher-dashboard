@@ -5,6 +5,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import groupSessionService from "../../api/groupSessionService";
 import { useToast } from "../../contexts/ToastContext";
+import { ROOM_COMMANDS, isRoomAuthority } from "./roomAuthority";
 
 
 export default function TeacherGroupSessionControlBar({
@@ -120,10 +121,11 @@ export default function TeacherGroupSessionControlBar({
   useEffect(() => {
     if (!room || !localParticipant) return;
 
-    const handleData = (payload) => {
+    const handleData = (payload, participant) => {
       try {
         const text = new TextDecoder().decode(payload);
         const msg = JSON.parse(text);
+        if (ROOM_COMMANDS.has(msg?.type) && !isRoomAuthority(participant)) return;
 
         if (msg.type === "force-mute") {
           localParticipant.setMicrophoneEnabled(false);
