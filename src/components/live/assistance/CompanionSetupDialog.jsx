@@ -29,6 +29,14 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import collaboration from "../../../api/collaborationService";
 import { useAssistance } from "./AssistanceProvider";
 
+/* The companion download (Windows x64 zip, unsigned for now). Served as a static
+ * file by production nginx (`location /downloads/` on api.shikshacom.com); see
+ * shiksha-remote-companion/release/README.md. A build can point elsewhere with
+ * VITE_COMPANION_DOWNLOAD_URL. */
+export const COMPANION_DOWNLOAD_URL =
+  import.meta.env.VITE_COMPANION_DOWNLOAD_URL ||
+  "https://api.shikshacom.com/downloads/shiksha-companion-windows-x64.zip";
+
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -175,11 +183,21 @@ export function CompanionSetupDialog({ onClose, bindingId }) {
             needs it installed on the computer you want to share — ordinary
             screen sharing, audio, video and chat keep working without it.
           </p>
+          <a className="sa-btn sa-download" href={COMPANION_DOWNLOAD_URL} download>
+            Download for Windows
+          </a>
           <ol className="sa-steps">
-            <li>Install the official Shiksha companion app on that computer.</li>
-            <li>Open it and sign in.</li>
-            <li>Type the code it shows below.</li>
+            <li>
+              On that computer (Windows 10 or 11), download the Shiksha
+              Companion, unzip it, and open <strong>shiksha-companion.exe</strong>.
+            </li>
+            <li>In its window, click “Pair this computer”.</li>
+            <li>Type the code it shows below, then confirm on that computer.</li>
           </ol>
+          <p className="sa-note">
+            If Windows says it protected your PC, choose “More info”, then
+            “Run anyway”.
+          </p>
         </div>
       ) : null}
 
@@ -222,7 +240,7 @@ export function CompanionSetupDialog({ onClose, bindingId }) {
                 {/* Non-colour state label, and the honest one: the server has
                   * not heard from it. We do not probe for it. */}
                 <span className="sa-device-state" data-online="false">Offline</span>
-                <span className="sa-note">Open the companion app on that computer.</span>
+                <span className="sa-note">Open Shiksha Companion on that computer.</span>
               </li>
             ))}
           </ul>
@@ -246,6 +264,15 @@ export function CompanionSetupDialog({ onClose, bindingId }) {
           Link this device
         </button>
       </form>
+
+      {devices !== null && (devices.length > 0 || paired) ? (
+        <p className="sa-note">
+          Another computer?{" "}
+          <a href={COMPANION_DOWNLOAD_URL} download>
+            Download Shiksha Companion for Windows
+          </a>
+        </p>
+      ) : null}
 
       {loadError ? (
         <p className="sa-error" role="alert">
